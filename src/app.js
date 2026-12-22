@@ -734,7 +734,7 @@ function weatherInfo(d) {
     1: 'Puede pasar algo leve en las próximas 3 horas.',
     2: 'Varios escenarios coinciden para las próximas 3 horas.',
     3: 'Se viene fuerte, con alta coincidencia entre escenarios.',
-    4: 'Fenómeno de intensidad excepcional previsto.'
+    4: 'Fenómeno de intensidad excepcional previsto. Riesgo extremo.'
   };
   const actions = {
     1: '',
