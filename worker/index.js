@@ -5,9 +5,11 @@
  * - Cron cada 10 min: calcula riesgo y envía push
  */
 import { buildPushPayload } from '@block65/webcrypto-web-push';
-import { CUENCAS } from './cuenca-datos.js';
+import { CUENCAS, CANALES } from './cuenca-datos.js';
 import { NIVEL_CUENCA } from './nivel-datos.js';
 import { etaForPlace } from './storm-eta.js';
+import { calcularCuenca, calcularCanal } from './hidro-calculo.js';
+import { leerSismos, resumenSismos } from './sismos.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -67,7 +69,9 @@ function json(obj, status = 200) {
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  /* el único script en línea permitido es el auto-regreso de la vista
+     previa de /alerta/...; va por hash, no se abre 'unsafe-inline'. */
+  "script-src 'self' 'sha256-79SB3knaAapYydRNxm4gQluDWMX5EHlqpOv2L9tbNYw='",
   "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://tilecache.rainviewer.com https://server.arcgisonline.com https://gibs.earthdata.nasa.gov",
   "connect-src 'self'",
@@ -394,6 +398,9 @@ async function api(req, env, url) {
   const rules = {
     '/api/hydro': [60, 'hydro'],
     '/api/cuenca': [60, 'cuenca'],
+    '/api/crecida': [120, 'crecida'],
+    '/api/cuencas': [60, 'cuencas'],
+    '/api/sismos': [120, 'sismos'],
     '/api/dictamen': [60, 'dictamen'],
     '/api/rivers': [30, 'rivers'],
     '/api/subscribe': [20, 'sub'],
@@ -431,6 +438,8 @@ async function api(req, env, url) {
       at: (prev && prev.at) || {},
       ph: (prev && prev.ph) || {},
       hydroLast: (prev && prev.hydroLast) || {},
+      quakeLast: (prev && prev.quakeLast) || {},
+      quakeAt: (prev && prev.quakeAt) || {},
       owner: body.owner === true ? true : body.owner === false ? false : !!(prev && prev.owner)
     };
     const guardado = await kvPut(env, key, JSON.stringify(rec));
@@ -672,6 +681,49 @@ async function api(req, env, url) {
     return json(await hydroFor(env, lat, lon));
   }
 
+  if (url.pathname === '/api/sismos' && req.method === 'GET') {
+    const lat = Number(url.searchParams.get('lat'));
+    const lon = Number(url.searchParams.get('lon'));
+    if (!isFinite(lat) || !isFinite(lon)) return json({ error: 'faltan coordenadas' }, 400);
+    return json(await sismosFor(env, lat, lon));
+  }
+
+  /* Cálculo de llegada de crecida para la cuenca que contiene el punto.
+     Parámetros: p24 (mm/24 h), api5 (mm/5 días), hidrograma=1. */
+  if (url.pathname === '/api/crecida' && req.method === 'GET') {
+    const lat = Number(url.searchParams.get('lat'));
+    const lon = Number(url.searchParams.get('lon'));
+    if (!isFinite(lat) || !isFinite(lon)) return json({ error: 'faltan coordenadas' }, 400);
+    const c = cuencaDePunto(lon, lat);
+    if (!c) return json({ ok: false, estado: 'sin_cuenca' });
+    const p24Raw = url.searchParams.get('p24');
+    const api5Raw = url.searchParams.get('api5');
+    const p24 = p24Raw !== null && Number.isFinite(Number(p24Raw)) ? Number(p24Raw) : 50;
+    const api5 = api5Raw !== null && Number.isFinite(Number(api5Raw)) ? Number(api5Raw) : undefined;
+    const calc = calcularCuenca(c, {
+      p24,
+      api5,
+      hidrograma: url.searchParams.get('hidrograma') === '1'
+    });
+    return json({ ok: true, ...calc, at: Date.now() });
+  }
+
+  /* Todos los cálculos a la vez: cuencas y canales maestros. */
+  if (url.pathname === '/api/cuencas' && req.method === 'GET') {
+    const p24Raw = url.searchParams.get('p24');
+    const api5Raw = url.searchParams.get('api5');
+    const p24 = p24Raw !== null && Number.isFinite(Number(p24Raw)) ? Number(p24Raw) : 50;
+    const api5 = api5Raw !== null && Number.isFinite(Number(api5Raw)) ? Number(api5Raw) : undefined;
+    return json({
+      ok: true,
+      p24,
+      api5: api5 ?? null,
+      generado: Date.now(),
+      cuencas: CUENCAS.map(c => calcularCuenca(c, { p24, api5, hidrograma: false })),
+      canales: CANALES.map(c => calcularCanal(c, { Q: c.Q_design }))
+    });
+  }
+
   if (url.pathname === '/api/test' && req.method === 'POST') {
     const body = await req.json().catch(() => null);
     if (!body || !body.endpoint) return json({ error: 'falta endpoint' }, 400);
@@ -696,9 +748,12 @@ async function api(req, env, url) {
     } else if (body.kind === 'rain') {
       title = '🟠 Alerta naranja · 🌧️ lluvia en ' + place;
       text = 'Se viene lluvia fuerte en las próximas 3 horas. Guardá lo que tengas afuera y cerrá las ventanas. (Prueba)';
+    } else if (body.kind === 'quake') {
+      title = '🔴 Alerta roja · 🏚️ sismo en ' + place;
+      text = 'Sismo de magnitud 6.2 a 40 km. Intensidad estimada VI (MMI). Es un sismo ya registrado. (Prueba)';
     }
 
-    const kindOut = body.kind === 'hydro' ? 'flood' : body.kind === 'rain' ? 'rain' : 'alert';
+    const kindOut = body.kind === 'hydro' ? 'flood' : body.kind === 'rain' ? 'rain' : body.kind === 'quake' ? 'quake' : 'alert';
     const r = await sendPush(env, rec.sub, title, text, 'test', kindOut, body.kind ? 2 : 0);
     return json({ result: r });
   }
@@ -1402,6 +1457,22 @@ async function hydroFor(env, lat, lon) {
   return out;
 }
 
+/* ---------------- Sismos ----------------
+   Los feeds del USGS se guardan en la caché HTTP 10 minutos. Si la fuente no
+   responde se devuelve ok:false: "no hay dato" no es "no hubo sismos". */
+async function sismosFor(env, lat, lon) {
+  const key = 'sismos:v1';
+  let data = await cGet(key, 10 * 60 * 1000);
+  if (!data) {
+    const feed = await leerSismos();
+    if (!feed.ok) return { ok: false, level: 0, eventos: [], error: feed.error || 'sin datos' };
+    data = { at: Date.now(), eventos: feed.eventos };
+    await cPut(key, data, 900);
+  }
+  const r = resumenSismos(data.eventos, { lat, lon });
+  return { ...r, at: data.at, fuente: 'USGS', n: data.eventos.length };
+}
+
 /* ---------------- Pronóstico ---------------- */
 async function forecast(env, place) {
   /* misma zona, misma consulta: el cron atiende varios suscriptores y no
@@ -1731,12 +1802,12 @@ async function runAlerts(env) {
           if (should && !quietBlock) {
             const r = recovered
               ? await sendPush(env, rec.sub, `🟢 Sin alerta en ${tag}`,
-                'Bajó la alerta: el pronóstico ya no muestra lluvia ni viento fuerte. Podés seguir con normalidad.', tag)
+                'Bajó la alerta: el pronóstico ya no muestra lluvia ni viento fuerte. Podés seguir con normalidad.', 'clima-' + tag)
               : await sendPush(
                 env, rec.sub,
                 `${LEVELS[level].emoji} ${LEVELS[level].name} · ${ph.emoji} ${ph.word} en ${tag}`,
                 `${ph.word} en las próximas 3 horas.${sigue} Abrí ASN para ver el detalle.`,
-                tag, ph.key, level
+                'clima-' + tag, ph.key, level
               );
             if (r === 'gone') { gone = true; break; }
             if (r === 'ok') rec.at[tag] = Date.now();
@@ -1812,6 +1883,45 @@ async function runAlerts(env) {
           rec.hydroLast = rec.hydroLast || {};
           rec.hydroLast[hk] = h.level;
         }
+
+        /* 3.b) sismos: etiqueta propia (quake-<lugar>) para que conviva con
+           clima y crecida en el mismo lugar; mismo tipo = actualización. */
+        try {
+          const q = await sismosFor(env, p.lat, p.lon);
+          if (q && q.ok) {
+            rec.quakeLast = rec.quakeLast || {};
+            rec.quakeAt = rec.quakeAt || {};
+            const qPrev = rec.quakeLast[tag] || 0;
+            const qQuiet = quietNow() && q.level < 3;
+            if (q.level >= 1 && q.evento) {
+              const changedQ = q.level !== qPrev;
+              const repeatQ = q.level >= 3 && Date.now() - (rec.quakeAt[tag] || 0) >= 3 * 3600 * 1000;
+              if ((changedQ || repeatQ) && !qQuiet) {
+                const ev = q.evento;
+                const Lq = LEVELS[q.level];
+                const rq = await sendPush(
+                  env, rec.sub,
+                  `${Lq.emoji} ${Lq.name} · 🏚️ Sismo M${Number(ev.mag).toFixed(1)} a ${ev.distKm} km de ${tag}`,
+                  `Intensidad estimada ${ev.mmi} (MMI). ${ev.place ? 'Reportado por USGS: ' + ev.place + '. ' : ''}` +
+                  `No es una predicción: es un sismo ya registrado.`,
+                  'quake-' + tag, 'quake', q.level
+                );
+                if (rq === 'gone') { gone = true; break; }
+                if (rq === 'ok') rec.quakeAt[tag] = Date.now();
+              }
+              rec.quakeLast[tag] = q.level;
+            } else if (q.level === 0 && qPrev >= 1) {
+              if (!quietNow()) {
+                const rq = await sendPush(env, rec.sub,
+                  `🟢 Sin alerta de sismo cerca de ${tag}`,
+                  'Pasaron 24 h sin sismos relevantes en la zona. Seguí con normalidad.',
+                  'quake-' + tag, 'quake', 0);
+                if (rq === 'gone') { gone = true; break; }
+              }
+              rec.quakeLast[tag] = 0;
+            }
+          }
+        } catch (e) { }
 
         /* 4) tormenta en camino: solo con confianza alta y dato fresco.
            La ETA se calcula para ESTE lugar. Antes se tomaba m.llega[0],
@@ -2015,13 +2125,39 @@ async function cuencaFor(env, lat, lon) {
     };
     const vb = nd.c_bajo * p24 * nd.area_km2 / 1000;
     const va = nd.c_alto * p24 * nd.area_km2 / 1000;
+    /* El motor de cálculo reemplaza los tiempos fijos por los de ESTA cuenca
+       (Kirpich/Giandotti + Manning). Antes decía siempre 3–5 h / 12–24 h y
+       "531,7 km²" aunque el punto estuviera en otro río. */
+    let calc = null;
+    try {
+      calc = calcularCuenca(c, { p24, api5: mm7, hidrograma: false });
+    } catch (e) { calc = null; }
+    const tcH = calc ? calc.tiempos.concentracion_h : null;
+    const tpH = calc ? calc.tiempos.pico_h : null;
     detalle = {
       volumen_hm3: [unDecimal(vb), unDecimal(va)],
       caudal_ls: [Math.round(vb * 1e6 / 86400), Math.round(va * 1e6 / 86400)],
-      tiempo_cuenca_h: [3, 5],
-      tiempo_abajo_h: [12, 24],
-      metodo: 'Coeficiente de escorrentía 0,169 a 0,510 sobre 531,7 km²'
+      tiempo_cuenca_h: tcH != null
+        ? [unDecimal(Math.max(0.5, tcH * 0.6)), unDecimal(tcH)]
+        : [3, 5],
+      tiempo_abajo_h: tpH != null
+        ? [unDecimal(tpH), unDecimal(tpH * 1.5)]
+        : [12, 24],
+      metodo: 'Coeficiente de escorrentía ' +
+        String(nd.c_bajo).replace('.', ',') + ' a ' + String(nd.c_alto).replace('.', ',') +
+        ' sobre ' + String(nd.area_km2).replace('.', ',') + ' km² · SCS-CN + Manning'
     };
+    if (calc) {
+      detalle.hidrologia = {
+        cn_ajustado: calc.suelo.cn_ajustado,
+        precipitacion_efectiva_mm: calc.escorrentia.precipitacion_efectiva_mm,
+        caudal_pico_m3s: calc.caudal.pico_m3s,
+        tirante_m: calc.canal.tirante_normal_m,
+        velocidad_ms: calc.canal.velocidad_ms,
+        celeridad_ms: calc.canal.celeridad_onda_ms,
+        tiempo_tramo_h: calc.canal.tiempo_tramo_h
+      };
+    }
   }
   const texto = estado === 'sin_dato'
     ? {

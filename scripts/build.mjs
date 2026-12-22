@@ -14,7 +14,10 @@ const RESERVED = [
   /* las pruebas verifican que una alerta pueda bajar y cómo se sigue */
   'checkAlert', 'levelInfo', 'trackAlert', 'askTarget',
   /* las pruebas de ETA siembran el nowcast y repintan la barra */
-  'paintNowcast'
+  'paintNowcast',
+  /* alertas múltiples: las pruebas siembran/consultan la pila */
+  'placeAlerts', 'alertsStackHtml', 'checkExtraAlerts', 'weatherInfo', 'floodInfo',
+  'quakeInfo', 'stormAlert', 'otherAlertsBanner', 'fetchSismos'
 ];
 
 const FILES = [

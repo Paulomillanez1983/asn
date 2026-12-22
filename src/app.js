@@ -33,6 +33,7 @@ const S = {
   askFor: null, query: '', canInstall: false, hideInstall: false, hideNotify: false,
   askPlace: null, radarResult: null, learn: {}, track: {}, pushActive: false, ownerTech: false, healthBad: 0, myStars: 0, ownerKey: '', metricsPub: null, metricsOwner: null, deviceId: '', ownerOk: false, ownerForm: false,
   voice: true, sound: true, addKind: 'casa', editId: null, editKind: 'casa', rivers: {},
+  aseen: {},
   geoAsked: false, travel: null, travelSkip: {}
 };
 
@@ -63,6 +64,7 @@ function load() {
   S.feedback = Array.isArray(raw.feedback) ? raw.feedback : [];
   S.last = raw.last && typeof raw.last === 'object' ? raw.last : {};
   S.track = raw.track && typeof raw.track === 'object' ? raw.track : {};
+  S.aseen = raw.aseen && typeof raw.aseen === 'object' ? raw.aseen : {};
   S.ownerTech = !!raw.ownerTech;
   S.myStars = Number(raw.myStars) || 0;
   S.ownerKey = typeof raw.ownerKey === 'string' ? raw.ownerKey : '';
@@ -77,7 +79,7 @@ function load() {
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify({
-      places: S.places, last: S.last, feedback: S.feedback, learn: S.learn, track: S.track, ownerTech: S.ownerTech, myStars: S.myStars, ownerKey: S.ownerKey, deviceId: S.deviceId, ownerOk: S.ownerOk,
+      places: S.places, last: S.last, feedback: S.feedback, learn: S.learn, track: S.track, aseen: S.aseen, ownerTech: S.ownerTech, myStars: S.myStars, ownerKey: S.ownerKey, deviceId: S.deviceId, ownerOk: S.ownerOk,
       voice: S.voice, sound: S.sound, geoAsked: S.geoAsked, travelSkip: S.travelSkip
     }));
   } catch (e) { }
@@ -659,28 +661,19 @@ function sirenaSvg(px) {
   </svg>`;
 }
 
-function levelInfo(d) {
-  if (d.hydro && d.hydro.level >= 1) {
-    const h = d.hydro;
-    const lv = Math.max(1, Math.min(4, h.level));
-    const pills = { 1: '🌊 Río alto', 2: '🌊 Alerta', 3: '🌊 Evacuación', 4: '🌊 Crecida grave' };
-    /* con el río en alerta, el clima queda en segundo plano */
-    const tail = lv <= 2 ? ' El clima, por ahora, tranquilo.' : '';
-    return {
-      cls: 'flood' + lv,
-      emoji: '🌊',
-      title: h.headline || (lv >= 3 ? 'Crecida grave' : lv === 2 ? 'Alerta por crecida' : 'Río alto'),
-      line: (h.plain || 'El río está alto.') + tail,
-      detail: h.history || '',
-      action: h.advice || 'Seguí el aviso si estás cerca de la costa.',
-      cta: lv >= 3 ? sirenaSvg(34) : '🌊',
-      pill: pills[lv]
-    };
-  }
+/* ---- Alertas múltiples y jerárquicas ---------------------------------
+   Cada lugar puede tener a la vez: clima, crecida, sismo y tormenta en
+   formación. `placeAlerts` las devuelve ordenadas (la más grave primero) y
+   `levelInfo` usa la primera como tarjeta principal. Las demás NO se
+   esconden: se apilan debajo (alertsStackHtml) y cada tipo tiene su propia
+   etiqueta de notificación, así una alerta no tapa a otra. Un mismo tipo
+   vuelve a avisar como ACTUALIZACIÓN del mismo tag. */
 
+function weatherInfo(d) {
   /* sin modelos no se puede afirmar calma: la tarjeta dice "sin dato", no nivel 0 */
   if (d.sinDato) {
     return {
+      type: 'clima', level: 0,
       cls: 'nodata', emoji: '🛰️', title: 'Sin dato',
       line: 'No llegaron datos de los modelos para tu zona.',
       action: 'Probá actualizar en unos minutos.', cta: '❔', pill: '⚪ Sin dato'
@@ -691,6 +684,7 @@ function levelInfo(d) {
   const L = LEVELS[d.level];
   if (d.level === 0) {
     return {
+      type: 'clima', level: 0,
       cls: 'lv0', emoji: '😌', title: 'Todo tranquilo',
       line: 'No se espera nada raro en las próximas 3 horas.',
       action: 'Buen momento para estar afuera.', cta: '✅', pill: '🟢 Sin alerta'
@@ -715,10 +709,116 @@ function levelInfo(d) {
     4: 'Riesgo extremo. Seguí las indicaciones de las autoridades.'
   };
   return {
+    type: 'clima', level: d.level,
     cls: 'lv' + d.level, emoji: ph.emoji, title: titles[d.level],
     line: lines[d.level], action: actions[d.level],
     cta: L.emoji, pill: L.emoji + ' ' + L.name
   };
+}
+
+function floodInfo(h) {
+  const lv = Math.max(1, Math.min(4, h.level));
+  const pills = { 1: '🌊 Río alto', 2: '🌊 Alerta', 3: '🌊 Evacuación', 4: '🌊 Crecida grave' };
+  return {
+    type: 'crecida', level: lv,
+    cls: 'flood' + lv,
+    emoji: '🌊',
+    title: h.headline || (lv >= 3 ? 'Crecida grave' : lv === 2 ? 'Alerta por crecida' : 'Río alto'),
+    line: h.plain || 'El río está alto.',
+    detail: h.history || '',
+    action: h.advice || 'Seguí el aviso si estás cerca de la costa.',
+    cta: lv >= 3 ? sirenaSvg(34) : '🌊',
+    pill: pills[lv]
+  };
+}
+
+function quakeInfo(q) {
+  const ev = q.evento || q;
+  const lv = Math.max(1, Math.min(4, q.level || 1));
+  const L = LEVELS[lv];
+  const mag = Number(ev.mag).toFixed(1).replace('.', ',');
+  const prof = ev.depthKm != null ? ' · ' + Math.round(ev.depthKm) + ' km de profundidad' : '';
+  return {
+    type: 'sismo', level: lv,
+    cls: 'lv' + lv,
+    emoji: '🏚️',
+    title: 'Sismo magnitud ' + mag,
+    line: 'A ' + ev.distKm + ' km de acá' + prof + '. Intensidad estimada ' + ev.mmi + ' (MMI).',
+    detail: ev.place ? 'Reportado por USGS: ' + ev.place + '.' : '',
+    action: 'Si estás adentro, agachate, cubrite y sujetate. Revisá grietas y cortes de gas o luz. Seguí las indicaciones de Defensa Civil.',
+    cta: '🏚️',
+    pill: L.emoji + ' Sismo'
+  };
+}
+
+function stormAlert(p, d) {
+  if (!p) return null;
+  const n = stormNow(p);
+  if (!n) return null;
+  if (n.encima) {
+    return {
+      type: 'tormenta', level: 2, emoji: '⛈️',
+      title: 'Tormenta formándose sobre ' + p.label,
+      line: 'Celdas en desarrollo encima de tu zona. Puede caer lluvia fuerte y ráfagas.',
+      action: 'Guardá lo que tengas afuera y seguí cómo evoluciona.',
+      cta: '⛈️', pill: '⛈️ Tormenta cerca'
+    };
+  }
+  if (n.eta != null && n.eta <= 120) {
+    const lv = n.eta <= 60 ? 2 : 1;
+    return {
+      type: 'tormenta', level: lv, emoji: '⛈️',
+      title: 'Tormenta a ' + n.d + ' km de ' + p.label,
+      line: 'Llegaría en ~' + fmtEta(n.eta) + '.',
+      action: 'Guardá lo que tengas afuera y cerrá las ventanas.',
+      cta: '⛈️', pill: '⛈️ Tormenta en camino'
+    };
+  }
+  return null;
+}
+
+const ALERT_PRIO = { crecida: 4, sismo: 3, clima: 2, tormenta: 1 };
+
+function placeAlerts(p, d) {
+  if (!d) return [];
+  const list = [];
+  if (d.hydro && d.hydro.level >= 1) list.push(floodInfo(d.hydro));
+  if (d.quake && d.quake.level >= 1 && (d.quake.evento || d.quake.mag)) list.push(quakeInfo(d.quake));
+  if (d.level >= 1) list.push(weatherInfo(d));
+  const st = stormAlert(p, d);
+  if (st) list.push(st);
+  list.sort((a, b) =>
+    (b.level - a.level) ||
+    ((ALERT_PRIO[b.type] || 0) - (ALERT_PRIO[a.type] || 0)));
+  return list;
+}
+
+function levelInfo(d) {
+  const all = placeAlerts(d && d._place, d);
+  if (all.length) {
+    const info = all[0];
+    /* con el río en alerta y el clima tranquilo, se aclara (no se esconde) */
+    if (info.type === 'crecida' && (d.level || 0) === 0 && !d.sinDato) {
+      info.line += ' El clima, por ahora, tranquilo.';
+    }
+    return info;
+  }
+  return weatherInfo(d);
+}
+
+/* Alertas secundarias del mismo lugar: conviven debajo de la principal. */
+function alertsStackHtml(p, d, primaryType) {
+  const others = placeAlerts(p, d).filter(a => a.type !== primaryType);
+  if (!others.length) return '';
+  return '<div class="alerts" aria-label="Otras alertas en este lugar">' +
+    '<div class="alerts-h">También en este lugar</div>' +
+    others.map(a =>
+      `<div class="aalert lv${a.level}">` +
+      `<span class="aemoji" aria-hidden="true">${a.emoji}</span>` +
+      `<div class="atx"><b>${esc(a.title)}</b><span>${esc(a.line)}</span></div>` +
+      `<span class="apill">${esc(a.pill || '')}</span>` +
+      '</div>'
+    ).join('') + '</div>';
 }
 
 function hourSignal(d, i) {
@@ -836,6 +936,20 @@ async function fetchCuenca(p) {
     if (!r.ok) return null;
     const j = await r.json();
     if (!j || j.error) return null;
+    return j;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* Sismos: USGS a través del Worker. Si la fuente falla devuelve null:
+   no se interpreta como "no hubo sismos". */
+async function fetchSismos(p) {
+  try {
+    const r = await fetch('/api/sismos?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (!j || j.ok === false) return null;
     return j;
   } catch (e) {
     return null;
@@ -1024,8 +1138,8 @@ async function refresh() {
   loadNowcast();
   pingStats();
   const results = await Promise.allSettled(S.places.map(async p => {
-    const [det, ens, met, sun, hyd, cue, bra, dic] = await Promise.allSettled([
-      fetchPlace(p), fetchEnsemble(p), fetchMetno(p), fetchSun(p), fetchHydro(p), fetchCuenca(p), fetchBrasil(p), fetchDictamen(p)
+    const [det, ens, met, sun, hyd, cue, bra, dic, sis] = await Promise.allSettled([
+      fetchPlace(p), fetchEnsemble(p), fetchMetno(p), fetchSun(p), fetchHydro(p), fetchCuenca(p), fetchBrasil(p), fetchDictamen(p), fetchSismos(p)
     ]);
     return {
       det: det.status === 'fulfilled' ? det.value : null,
@@ -1036,6 +1150,7 @@ async function refresh() {
       cue: cue.status === 'fulfilled' ? cue.value : null,
       brasil: bra.status === 'fulfilled' ? bra.value : null,
       dic: dic.status === 'fulfilled' ? dic.value : null,
+      sis: sis.status === 'fulfilled' ? sis.value : null,
       err: det.status !== 'fulfilled' ? det.reason : null
     };
   }));
@@ -1061,11 +1176,13 @@ async function refresh() {
       agg.cuenca = r.cue && r.cue.ok ? r.cue : null;
       agg.dict = r.dic && r.dic.ok ? r.dic : null;
       agg.brasil = r.brasil && r.brasil.ok ? r.brasil : null;
+      agg.quake = r.sis && r.sis.ok ? r.sis : null;
       applyLearning(p, agg);
       S.data[p.id] = agg;
       ok++;
       trackAlert(p, agg);
       checkAlert(p, agg);
+      checkExtraAlerts(p, agg);
     } else if (r && r.met) {
       /* Open-Meteo caído: seguimos con MET Norway como respaldo */
       const agg = aggFromMet(r.met);
@@ -1073,6 +1190,7 @@ async function refresh() {
       ok++;
       trackAlert(p, agg);
       checkAlert(p, agg);
+      checkExtraAlerts(p, agg);
     } else {
       S.data[p.id] = Object.assign(S.data[p.id] || {}, { error: true });
     }
@@ -1105,6 +1223,7 @@ function aggFromMet(met) {
 }
 
 function checkAlert(p, agg) {
+  agg._place = p;
   const prev = S.last[p.id];
   const prevLevel = typeof prev === 'number' ? prev : (prev && prev.level) || -1;
   const prevPh = (prev && prev.ph) || '';
@@ -1122,11 +1241,12 @@ function checkAlert(p, agg) {
   if (prevLevel >= 1 && agg.level === 0 && !riverOn) {
     if (agg.sinDato) {
       notify('⚪ Sin dato · retiramos el aviso en ' + p.label,
-        'No llegan datos para tu zona. Retiramos el aviso anterior, pero no podemos confirmar calma.');
+        'No llegan datos para tu zona. Retiramos el aviso anterior, pero no podemos confirmar calma.',
+        'asn-' + p.id + '-clima');
       speak('Retiramos el aviso en ' + p.label + '. No llegan datos, así que no podemos confirmar calma.');
     } else {
       const info = levelInfo(agg);
-      notify('🟢 Sin alerta · ' + info.title + ' en ' + p.label, info.line);
+      notify('🟢 Sin alerta · ' + info.title + ' en ' + p.label, info.line, 'asn-' + p.id + '-clima');
       speak('Bajó la alerta en ' + p.label + '. ' + info.line);
     }
     S.last[p.id] = { level: 0, at: 0, ph: '' };
@@ -1139,7 +1259,8 @@ function checkAlert(p, agg) {
     const info = levelInfo(agg);
     notify(
       `${L.emoji} ${L.name} · ${ph.emoji} ${ph.word} en ${p.label}`,
-      info.action
+      info.action,
+      'asn-' + p.id + '-clima'
     );
     const msg = `${L.name}. ${ph.word} en ${p.label}. ${info.action}`;
     /* suena solo cuando la alerta cambió, no al abrir la app ni en el recordatorio de los 30 min */
@@ -1156,15 +1277,91 @@ function checkAlert(p, agg) {
   }
 }
 
-function notify(title, body) {
+/* ---- Avisos de crecida y sismo -------------------------------------
+   Se llevan por separado del clima y con tag propio por lugar+tipo:
+   si hay crecida Y sismo en el mismo lugar, las dos notificaciones conviven.
+   Si cambia el nivel del mismo tipo, se actualiza la misma notificación. */
+function checkExtraAlerts(p, agg) {
+  if (!agg) return;
+  S.aseen = S.aseen || {};
+  const now = Date.now();
+  const activas = [];
+
+  if (agg.hydro && agg.hydro.level >= 1) {
+    const h = agg.hydro;
+    const lv = Math.max(1, Math.min(4, h.level));
+    const L = LEVELS[lv];
+    activas.push({
+      type: 'crecida', level: lv,
+      sig: (h.headline || '') + '|' + (h.river || '') + '|' + lv,
+      title: `${L.emoji} ${L.name} · 🌊 ${h.headline || 'Crecida cerca'}` + (h.river ? ' · ' + h.river : ''),
+      body: (h.plain || '') + ' ' + (h.advice || '') + ' Cerca de ' + p.label + '.'
+    });
+  }
+
+  if (agg.quake && agg.quake.level >= 1 && agg.quake.evento) {
+    const q = agg.quake;
+    const ev = q.evento;
+    const lv = Math.max(1, Math.min(4, q.level));
+    const L = LEVELS[lv];
+    activas.push({
+      type: 'sismo', level: lv,
+      sig: String(ev.id || ev.time || '') + '|' + lv,
+      title: `${L.emoji} ${L.name} · 🏚️ Sismo M${Number(ev.mag).toFixed(1)} a ${ev.distKm} km de ${p.label}`,
+      body: `Intensidad estimada ${ev.mmi} (MMI). ${ev.place ? 'USGS: ' + ev.place + '. ' : ''}Es un sismo ya registrado, no una predicción.`
+    });
+  }
+
+  for (const a of activas) {
+    const key = p.id + ':' + a.type;
+    const prev = S.aseen[key];
+    const changed = !prev || prev.level !== a.level || prev.sig !== a.sig;
+    const repeatDue = !!prev && a.level >= 3 && now - (prev.at || 0) >= 3 * 3600 * 1000;
+    if (changed || repeatDue) {
+      notify(a.title, a.body, 'asn-' + p.id + '-' + a.type);
+      if (changed && a.level >= 3 && !(agg.level >= 1)) {
+        playAlertSound(a.level);
+        setTimeout(() => speak(a.title + '. ' + a.body), 1250);
+      }
+      S.aseen[key] = { level: a.level, at: now, sig: a.sig };
+    }
+  }
+
+  /* Si el dato vuelve a 0 (y la fuente respondió), se retira el aviso.
+     Si la fuente falló no se toca el estado: no se afirma calma sin dato. */
+  for (const type of ['crecida', 'sismo']) {
+    const key = p.id + ':' + type;
+    const prev = S.aseen[key];
+    const sigue = activas.some(a => a.type === type);
+    if (prev && prev.level >= 1 && !sigue) {
+      const hayDato = type === 'crecida'
+        ? !!(agg.hydro && agg.hydro.level != null)
+        : !!(agg.quake && agg.quake.ok);
+      if (!hayDato) continue;
+      const titulo = type === 'crecida'
+        ? `🟢 El río volvió a su nivel habitual · ${p.label}`
+        : `🟢 Sin alerta de sismo cerca de ${p.label}`;
+      const cuerpo = type === 'crecida'
+        ? 'El agua bajó y la crecida terminó.'
+        : 'No hay sismos relevantes recientes en la zona.';
+      notify(titulo, cuerpo, 'asn-' + p.id + '-' + type);
+      S.aseen[key] = { level: 0, at: now, sig: '' };
+    }
+  }
+}
+
+function notify(title, body, tag) {
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     if (!('serviceWorker' in navigator)) return;
     /* ícono grande en color (el logo) y chico monocromo: Android pinta el
-       chico de blanco sí o sí, así que ahí va la silueta sin color */
+       chico de blanco sí o sí, así que ahí va la silueta sin color.
+       El tag es por lugar Y por tipo: dos alertas distintas conviven; una
+       actualización del mismo tipo reemplaza a la anterior. */
     navigator.serviceWorker.ready.then(reg => reg.showNotification(title, {
       body, icon: 'icon-192.png', badge: 'notif-96.png',
-      vibrate: [300, 100, 300], requireInteraction: true, tag: 'asn'
+      vibrate: [300, 100, 300], requireInteraction: true,
+      tag: tag || 'asn', renotify: true
     })).catch(() => { });
   } catch (e) { }
 }
@@ -1225,7 +1422,11 @@ function paint() {
     view.innerHTML = viewEmpty();
     return;
   }
-  const worst = Math.max(...S.places.map(levelOf));
+  const worst = Math.max(...S.places.map(p => Math.max(
+    levelOf(p),
+    (S.data[p.id] && S.data[p.id].hydro && S.data[p.id].hydro.level) || 0,
+    (S.data[p.id] && S.data[p.id].quake && S.data[p.id].quake.level) || 0
+  )));
   const alerts = S.places.filter(p => levelOf(p) >= 1).length;
   const hydroWorst = Math.max(0, ...S.places.map(p =>
     (S.data[p.id] && S.data[p.id].hydro && S.data[p.id].hydro.level) || 0));
@@ -1281,7 +1482,9 @@ function viewEmpty() {
 }
 
 function viewHome() {
-  const rank = p => Math.max(levelOf(p), (S.data[p.id] && S.data[p.id].hydro && S.data[p.id].hydro.level) || 0);
+  const rank = p => Math.max(levelOf(p),
+    (S.data[p.id] && S.data[p.id].hydro && S.data[p.id].hydro.level) || 0,
+    (S.data[p.id] && S.data[p.id].quake && S.data[p.id].quake.level) || 0);
   const ordered = [...S.places].sort((a, b) =>
     (rank(b) - rank(a)) ||
     (levelOf(b) - levelOf(a)) || String(a.label || '').localeCompare(String(b.label || '')));
@@ -1298,7 +1501,7 @@ function viewHome() {
   const add = `<button class="ghost" id="addPlace" style="width:100%;margin:6px 0 2px">＋ Agregar otro lugar</button>`;
   const foot = `<div class="foot" style="margin-top:16px">Deslizá las tarjetas para ver cada lugar.</div>`;
 
-  const top = hydroBanner() + travelBanner();
+  const top = hydroBanner() + otherAlertsBanner() + travelBanner();
   const promo = installBanner() + notifyBanner() + hydroAskBanner();
 
   /* si hay alerta, la tarjeta va primero: lo demás puede esperar */
@@ -1380,6 +1583,14 @@ function detalleHtml(d) {
     'Volumen: ' + f1(t.volumen_hm3[0]) + ' a ' + f1(t.volumen_hm3[1]) + ' hm³.<br>' +
     'Caudal medio: ' + miles(t.caudal_ls[0]) + ' a ' + miles(t.caudal_ls[1]) + ' litros por segundo.<br>' +
     'En recorrer la cuenca: ' + t.tiempo_cuenca_h[0] + ' a ' + t.tiempo_cuenca_h[1] + ' horas. Aguas abajo: ' + t.tiempo_abajo_h[0] + ' a ' + t.tiempo_abajo_h[1] + ' horas.<br>' +
+    (t.hidrologia
+      ? 'Cálculo (SCS-CN + Manning): CN ' + f1(t.hidrologia.cn_ajustado) +
+        ' · lluvia efectiva ' + f1(t.hidrologia.precipitacion_efectiva_mm) + ' mm' +
+        ' · pico ' + miles(t.hidrologia.caudal_pico_m3s) + ' m³/s' +
+        ' · tirante ' + f1(t.hidrologia.tirante_m) + ' m' +
+        ' · velocidad ' + f1(t.hidrologia.velocidad_ms) + ' m/s' +
+        ' · celeridad ' + f1(t.hidrologia.celeridad_ms) + ' m/s.<br>'
+      : '') +
     '<span style="opacity:.72">' + a.dias_registro + ' días de registro medido. ' + a.nota + '</span>' +
     '</div></details>';
 }
@@ -1505,12 +1716,15 @@ function heroHtml(p) {
     </section>`;
   }
   const hyLvl = (d.hydro && d.hydro.level) || 0;
+  const qLvl = (d.quake && d.quake.level) || 0;
+  d._place = p;
   const info = levelInfo(d);
+  const weatherPrimary = info.type === 'clima' || info.type === 'nodata';
   /* con río cerca y sin medición no se puede decir "todo" tranquilo */
-  if (!hyLvl && !d.sinDato && d.hydro && !d.hydro.now) info.title = 'Clima tranquilo';
+  if (weatherPrimary && !hyLvl && !d.sinDato && d.hydro && !d.hydro.now) info.title = 'Clima tranquilo';
 
   /* si está lloviendo ahora, la tarjeta lo dice: no se muestra calma mientras cae agua */
-  if (!hyLvl && d.wx && d.wx.current) {
+  if (weatherPrimary && !hyLvl && d.wx && d.wx.current) {
     const pr = Number(d.wx.current.precipitation || 0);
     const gf = Number(d.wx.current.wind_gusts_10m || 0);
     const wc = Number(d.wx.current.weather_code || 0);
@@ -1534,7 +1748,7 @@ function heroHtml(p) {
 
   /* Dictamen del motor: si las fuentes coinciden, manda sobre el pronóstico
      de la ciudad. Nunca sobre una alerta de río ya declarada. */
-  if (!hyLvl && d.dict && (d.dict.estado === 'agua_en_camino' || d.dict.estado === 'atencion' || d.dict.estado === 'dividido')) {
+  if (weatherPrimary && !hyLvl && d.dict && (d.dict.estado === 'agua_en_camino' || d.dict.estado === 'atencion' || d.dict.estado === 'dividido')) {
     info.title = d.dict.titulo;
     info.emoji = d.dict.estado === 'agua_en_camino' ? '🌊' : d.dict.estado === 'dividido' ? '❔' : '⚠️';
     info.line = d.dict.texto;
@@ -1545,7 +1759,7 @@ function heroHtml(p) {
 
   /* Lluvia medida sobre la cuenca. Es medición, no pronóstico: pesa más que
      el pronóstico de la ciudad. Si la red no alcanza, se dice. */
-  if (!hyLvl && d.cuenca) {
+  if (weatherPrimary && !hyLvl && d.cuenca) {
     const cu = d.cuenca;
     const red = cu.red || {};
     if (cu.altura && (cu.lluvia?.mm24h ?? 0) >= 5) {
@@ -1569,7 +1783,7 @@ function heroHtml(p) {
 
   /* la línea de la tarjeta puede anunciar lluvia por la franja horaria:
      el título tiene que decir lo mismo, no "tranquilo" */
-  if (!hyLvl && info.emoji !== '🌧️') {
+  if (weatherPrimary && !hyLvl && info.emoji !== '🌧️') {
     const ev = nextEvent(d);
     if (ev && /^Lluvia/.test(ev.label)) {
       const mins = Math.round((new Date(ev.iso).getTime() - Date.now()) / 60000);
@@ -1581,7 +1795,7 @@ function heroHtml(p) {
       info.action = 'Si tenés que salir, llevá paraguas y evitá calles anegadas.';
     }
   }
-  const effLvl = Math.max(d.level, hyLvl);   // la crecida también es una alerta
+  const effLvl = Math.max(d.level, hyLvl, qLvl);   // crecida, sismo y clima son alertas
   const pill = info.pill;
   const ev = eventText(d);
   const k = kindOf(p);
@@ -1628,6 +1842,8 @@ function heroHtml(p) {
         ${info.detail ? `<div class="hdetail">${esc(info.detail)}</div>` : ''}
       </div>
     </div>
+
+    ${alertsStackHtml(p, d, info.type)}
 
     ${trackHtml(p)}
 
@@ -2012,6 +2228,36 @@ function hydroBanner() {
     <div class="bi">${lv >= 3 ? sirenaSvg(40) : '🌊'}</div>
     <div class="bt"><b>${esc(title)}</b><span>${esc(sub)}</span></div>
   </div>`;
+}
+
+/* Banners de alertas que no son la crecida principal: sismos, tormenta
+   en formación y clima cuando convive con otra alerta en el mismo lugar.
+   Cada una mantiene su color y su texto; ninguna reemplaza a la otra. */
+function otherAlertsBanner() {
+  const rows = [];
+  for (const p of S.places) {
+    const d = S.data[p.id];
+    if (!d) continue;
+    const list = placeAlerts(p, d);
+    if (!list.length) continue;
+    for (const a of list) {
+      if (a.type === 'crecida') continue;                 /* ya lo muestra hydroBanner */
+      if (a.type === 'clima' && list.length === 1) continue; /* la tarjeta ya lo cuenta */
+      rows.push({ p, a });
+    }
+  }
+  rows.sort((x, y) =>
+    (y.a.level - x.a.level) ||
+    ((ALERT_PRIO[y.a.type] || 0) - (ALERT_PRIO[x.a.type] || 0)));
+  return rows.slice(0, 5).map(({ p, a }) => {
+    const tone = a.level >= 4 ? 'floodb4' : a.level === 3 ? 'floodb3'
+      : a.level === 2 ? 'floodb2' : 'warn';
+    const ico = a.level >= 3 ? sirenaSvg(36) : a.emoji;
+    return `<div class="banner ${tone}">` +
+      `<div class="bi">${ico}</div>` +
+      `<div class="bt"><b>${esc(a.title)} · ${esc(p.label)}</b><span>${esc(a.line)}</span></div>` +
+      '</div>';
+  }).join('');
 }
 
 function hydroAskBanner() {
@@ -3011,7 +3257,7 @@ function worstLevel() {
   S.places.forEach(p => {
     const d = S.data[p.id];
     if (!d) return;
-    w = Math.max(w, d.level || 0, (d.hydro && d.hydro.level) || 0);
+    w = Math.max(w, d.level || 0, (d.hydro && d.hydro.level) || 0, (d.quake && d.quake.level) || 0);
   });
   return w;
 }

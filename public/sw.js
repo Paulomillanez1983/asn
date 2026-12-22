@@ -1,5 +1,5 @@
-﻿const CACHE = 'asn-v111';
-const SHELL = ['./', 'index.html', 'app.js?v=107', 'manifest.json', 'icon-192.png?v=4', 'icon-512.png?v=4',
+const CACHE = 'asn-v112';
+const SHELL = ['./', 'index.html', 'app.js?v=112', 'manifest.json', 'icon-192.png?v=4', 'icon-512.png?v=4',
   'notif-96.png', 'notif-192.png', 'logo-mark.svg?v=5'];
 
 self.addEventListener('install', e => {
@@ -57,7 +57,8 @@ self.addEventListener('push', e => {
     granizo: 'hail', hail: 'hail',
     nieve: 'snow', snow: 'snow',
     tormenta: 'storm', storm: 'storm',
-    flood: 'flood', hydro: 'flood'
+    flood: 'flood', hydro: 'flood',
+    quake: 'quake', sismo: 'quake'
   };
   const kind = MAP[d.kind] || 'alert';
   const level = Number(d.level || 0);
@@ -66,8 +67,9 @@ self.addEventListener('push', e => {
      un patr?n largo y repetido para que se distinga del resto de las apps */
   const vib = level >= 4 ? [700, 180, 700, 180, 700, 180, 1100]
     : level >= 3 ? [600, 150, 600, 150, 900]
-      : kind === 'flood' ? [420, 140, 420, 140, 420]
-        : kind === 'storm' ? [220, 90, 220, 90, 380]
+      : kind === 'quake' ? [520, 160, 520, 160, 760]
+        : kind === 'flood' ? [420, 140, 420, 140, 420]
+          : kind === 'storm' ? [220, 90, 220, 90, 380]
           : [300, 100, 300];
 
   e.waitUntil(Promise.all([
@@ -108,6 +110,7 @@ self.addEventListener('notificationclick', e => {
     })
   );
 });
+
 
 
 
