@@ -139,9 +139,33 @@ test('un sismo grave se muestra como alerta principal sin tapar el clima', async
   await expect(card).toHaveCount(1);
   await expect(card.locator('.title')).toHaveText('Sismo magnitud 6,4');
   await expect(card).toContainText('Intensidad estimada 7.4');
-  await expect(card).toContainText('Defensa Civil');
+  await expect(card).toContainText('Reportado por USGS');
   await expect(card.locator('.aalert')).toHaveCount(1);
   await expect(card.locator('.aalert')).toContainText('Ojo: lluvia');
+});
+
+test('un segundo sismo en el mismo lugar actualiza la alerta y no tapa el clima', async ({ page }) => {
+  await page.goto('/');
+  await seed(page, 1);
+  await page.evaluate((q) => {
+    S.data.t1.quake = q;
+    paint();
+  }, QUAKE);
+  let card = page.locator('.hero');
+  await expect(card.locator('.aalert')).toHaveCount(1);
+  await expect(card.locator('.aalert')).toContainText('Ojo: lluvia');
+
+  // nueva información del mismo sismo (sube de nivel): reemplaza al sismo, no se duplica
+  await page.evaluate((q) => {
+    S.data.t1.quake = { ...q, level: 3, evento: { ...q.evento, id: 'q2', mag: 6.9, mmi: 8.1 } };
+    paint();
+  }, QUAKE);
+  card = page.locator('.hero');
+  await expect(card.locator('.title')).toHaveText('Sismo magnitud 6,9');
+  await expect(card.locator('.aalert')).toHaveCount(1);
+  await expect(card.locator('.aalert')).toContainText('Ojo: lluvia');
+  const n = await page.evaluate(() => placeAlerts(S.places[0], S.data.t1).length);
+  expect(n).toBe(2);
 });
 
 test('la API de cálculo devuelve la cadena hidrológica completa', async ({ request }, testInfo) => {

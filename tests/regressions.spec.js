@@ -192,3 +192,23 @@ test('plan gratuito: máximo 2 lugares; con código Colaborador se habilitan 5',
   await page.click('#addPlace');
   expect(await page.evaluate(() => S.view)).toBe('add');
 });
+
+test('la app informa y no da consejos de conducta', async ({ page }) => {
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+  await page.evaluate(() => {
+    S.data.t1.wx = { current: { precipitation: 0.8, weather_code: 61, wind_gusts_10m: 15, temperature_2m: 19 }, hourly: { precipitation: [0.8] } };
+    S.data.t1.radar = 'rain';
+    paint();
+  });
+  const hero = page.locator('.hero').first();
+  await expect(hero.locator('.title')).toContainText('Está lloviendo');
+  await expect(hero.locator('.action')).toHaveCount(0);
+  const txt = (await hero.innerText()).toLowerCase();
+  for (const bad of ['paraguas', 'tender', 'bici', 'buen momento', 'guardá', 'llevá', 'evitá salir', 'no salgas', 'defensa civil']) {
+    expect(txt, 'no debe decir ' + bad).not.toContain(bad);
+  }
+  // el resto de la tarjeta (indicadores) sigue existiendo: solo se fue el consejo
+  await expect(hero).toContainText('mm/h');
+});

@@ -179,7 +179,7 @@ test('la crecida en nivel 4 pinta la tarjeta y no dice "todo tranquilo"', async 
   await expect(card.locator('.chip3h')).toContainText('Crecida grave');
   await expect(card).not.toContainText('Todo tranquilo');
   await expect(card).not.toContainText('Buen momento para estar afuera');
-  await expect(card).toContainText('seguí las indicaciones de Defensa Civil');
+  await expect(card).not.toContainText('Defensa Civil');
   // la app informa y no decide por la persona: no ordena salir ni quedarse
   await expect(card).not.toContainText('salí ahora');
   await expect(card).not.toContainText('hay que salir');

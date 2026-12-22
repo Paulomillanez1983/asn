@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ASN 4.0 — Worker de Cloudflare
  * - Sirve la app estática (./public)
  * - Guarda suscripciones Web Push en KV
@@ -770,7 +770,7 @@ async function api(req, env, url) {
         ((h && h.detail) || '') + ' ' + ((h && h.advice) || '') + ' (Prueba)';
     } else if (body.kind === 'rain') {
       title = '🟠 Alerta naranja · 🌧️ lluvia en ' + place;
-      text = 'Se viene lluvia fuerte en las próximas 3 horas. Guardá lo que tengas afuera y cerrá las ventanas. (Prueba)';
+      text = 'Se viene lluvia fuerte en las próximas 3 horas. (Prueba)';
     } else if (body.kind === 'quake') {
       title = '🔴 Alerta roja · 🏚️ sismo en ' + place;
       text = 'Sismo de magnitud 6.2 a 40 km. Intensidad estimada VI (MMI). Es un sismo ya registrado. (Prueba)';
@@ -1226,18 +1226,18 @@ const fmtM = v => (v == null ? '' : (Math.round(v * 100) / 100).toFixed(2).repla
 function hydroWords(level, o) {
   const r = o.now, al = o.al, ev = o.ev;
   /* sin medición no se afirma calma: "nivel habitual" sería una invención */
-  if (r == null) return ['Sin dato del río', 'No hay una medición disponible para este río en este momento.', 'No lo damos por tranquilo: si estás cerca del agua, mirá cómo está.'];
+  if (r == null) return ['Sin dato del río', 'No hay una medición disponible para este río en este momento.', 'Sin medición no se puede afirmar calma.'];
   const T = {
     0: ['El río está bajo', 'El río está en su nivel habitual para esta época.',
-      'Podés seguir con tu vida normal.'],
+      'Nivel dentro del rango habitual.'],
     1: ['El río está subiendo', 'El río viene creciendo y se está acercando al nivel de alerta.',
-       'Si vivís cerca de la costa o en zona baja, estate atento y seguí las indicaciones de Defensa Civil.'],
+       'Nivel por debajo del umbral de alerta.'],
     2: ['Alerta por crecida', 'El agua llegó al nivel de alerta: ya empieza a entrar en las zonas bajas y a cortar caminos.',
-       'Tené a mano lo importante y evitá la costa. Seguí las indicaciones de Defensa Civil.'],
+       'Umbral de alerta alcanzado según la estación.'],
     3: ['Crecida: el agua llegó al nivel de evacuación', 'El agua llegó al nivel de evacuación: las zonas bajas se inundan.',
-       'Si estás en zona baja o cerca de la costa, tomá precauciones y seguí las indicaciones de Defensa Civil. Evitá cruzar calles anegadas.'],
+       'Umbral de evacuación alcanzado según la estación.'],
     4: ['Crecida grave', 'El agua ya pasó el nivel de evacuación y la zona baja está bajo agua.',
-       'Si estás en zona baja o cerca de la costa, buscá un lugar seguro y seguí las indicaciones de Defensa Civil. Evitá cruzar calles anegadas.']
+       'Nivel por encima del umbral de evacuación.']
   };
   const [headline, line, advice] = T[level] || T[0];
 
@@ -1424,7 +1424,7 @@ async function hydroFor(env, lat, lon) {
         ? 'La última medición de esta estación es del ' + d0[2] + '/' + d0[1] + '.'
         : 'Hay una lectura, pero la estación no tiene historial suficiente para compararla.';
       out.detail = 'No convertimos la falta de referencia en tranquilidad.';
-      out.advice = 'Si estás cerca del agua, mirá cómo está y no cruces zonas anegadas.';
+      out.advice = 'Sin medición disponible en este momento.';
       out.levelWord = 'sin_dato';
       out.level = null;
     }
@@ -1825,7 +1825,7 @@ async function runAlerts(env) {
           if (should && !quietBlock) {
             const r = recovered
               ? await sendPush(env, rec.sub, `🟢 Sin alerta en ${tag}`,
-                'Bajó la alerta: el pronóstico ya no muestra lluvia ni viento fuerte. Podés seguir con normalidad.', 'clima-' + tag)
+                'El pronóstico ya no muestra lluvia ni viento fuerte.', 'clima-' + tag)
               : await sendPush(
                 env, rec.sub,
                 `${LEVELS[level].emoji} ${LEVELS[level].name} · ${ph.emoji} ${ph.word} en ${tag}`,
@@ -1884,8 +1884,7 @@ async function runAlerts(env) {
             const r3 = await sendPush(
               env, rec.sub,
               `🌊 El río empezó a bajar · ${h.river || 'río cercano'}`,
-              `${h.trendTxt || ''} Sigue alto, pero ya no sube. ` +
-              `Seguí las indicaciones de Defensa Civil. Cerca de ${tag}.`,
+              `${h.trendTxt || ''} Sigue alto, pero ya no sube. Cerca de ${tag}.`,
               'hydro-' + hk, 'flood', h.level
             );
             if (r3 === 'gone') { gone = true; break; }
@@ -1937,7 +1936,7 @@ async function runAlerts(env) {
               if (!quietNow()) {
                 const rq = await sendPush(env, rec.sub,
                   `🟢 Sin alerta de sismo cerca de ${tag}`,
-                  'Pasaron 24 h sin sismos relevantes en la zona. Seguí con normalidad.',
+                  'Sin sismos relevantes registrados en las últimas 24 h en la zona.',
                   'quake-' + tag, 'quake', 0);
                 if (rq === 'gone') { gone = true; break; }
               }
@@ -1960,7 +1959,7 @@ async function runAlerts(env) {
             const r5 = await sendPush(
               env, rec.sub,
               `⛈ Tormenta a ${dkm} km de ${tag}`,
-              `Llega en unos ${near.etaMin} minutos. Guardá lo que esté afuera.`,
+              `Llega en unos ${near.etaMin} minutos.`,
               'storm-' + sk, 'storm', 2
             );
             if (r5 === 'gone') { gone = true; break; }
@@ -2193,7 +2192,7 @@ async function cuencaFor(env, lat, lon) {
       cuerpo: fuenteOk
         ? 'Informan ' + n + ' de ' + t + ' pluviómetros de esta cuenca.'
         : 'No pudimos leer la red de pluviómetros.',
-      pie: 'No damos la cuenca por tranquila. Si estás cerca de un arroyo, mirá cómo está.'
+      pie: 'Sin dato suficiente para afirmar calma.'
     }
     : estado === 'lluvia'
       ? {

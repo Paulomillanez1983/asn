@@ -710,7 +710,7 @@ function weatherInfo(d) {
       type: 'clima', level: 0,
       cls: 'nodata', emoji: '🛰️', title: 'Sin dato',
       line: 'No llegaron datos de los modelos para tu zona.',
-      action: 'Probá actualizar en unos minutos.', cta: '❔', pill: '⚪ Sin dato'
+      action: '', cta: '❔', pill: '⚪ Sin dato'
     };
   }
 
@@ -721,7 +721,7 @@ function weatherInfo(d) {
       type: 'clima', level: 0,
       cls: 'lv0', emoji: '😌', title: 'Todo tranquilo',
       line: 'No se espera nada raro en las próximas 3 horas.',
-      action: 'Buen momento para estar afuera.', cta: '✅', pill: '🟢 Sin alerta'
+      action: '', cta: '✅', pill: '🟢 Sin alerta'
     };
   }
   const titles = {
@@ -737,10 +737,10 @@ function weatherInfo(d) {
     4: 'Fenómeno de intensidad excepcional previsto.'
   };
   const actions = {
-    1: 'Atención, pero no es grave. Seguí el pronóstico.',
-    2: 'Guardá lo que tengas afuera y cerrá las ventanas.',
-    3: 'Riesgo alto. Evitá salir en auto si no hace falta y seguí las indicaciones de las autoridades.',
-    4: 'Riesgo extremo. Seguí las indicaciones de las autoridades.'
+    1: '',
+    2: '',
+    3: '',
+    4: ''
   };
   return {
     type: 'clima', level: d.level,
@@ -760,7 +760,7 @@ function floodInfo(h) {
     title: h.headline || (lv >= 3 ? 'Crecida grave' : lv === 2 ? 'Alerta por crecida' : 'Río alto'),
     line: h.plain || 'El río está alto.',
     detail: h.history || '',
-    action: h.advice || 'Seguí el aviso si estás cerca de la costa.',
+    action: '',
     cta: lv >= 3 ? sirenaSvg(34) : '🌊',
     pill: pills[lv]
   };
@@ -780,7 +780,7 @@ function quakeInfo(q) {
     line: 'A ' + ev.distKm + ' km de acá' + prof + '. Intensidad estimada ' + ev.mmi + ' (MMI)' +
       (ev.percepcion ? ' · ' + ev.percepcion : '') + '.',
     detail: ev.place ? 'Reportado por USGS: ' + ev.place + '.' : '',
-    action: 'Si estás adentro, agachate, cubrite y sujetate. Revisá grietas y cortes de gas o luz. Seguí las indicaciones de Defensa Civil.',
+    action: '',
     cta: '🏚️',
     pill: L.emoji + ' Sismo'
   };
@@ -795,7 +795,7 @@ function stormAlert(p, d) {
       type: 'tormenta', level: 2, emoji: '⛈️',
       title: 'Tormenta formándose sobre ' + p.label,
       line: 'Celdas en desarrollo encima de tu zona. Puede caer lluvia fuerte y ráfagas.',
-      action: 'Guardá lo que tengas afuera y seguí cómo evoluciona.',
+      action: '',
       cta: '⛈️', pill: '⛈️ Tormenta cerca'
     };
   }
@@ -805,7 +805,7 @@ function stormAlert(p, d) {
       type: 'tormenta', level: lv, emoji: '⛈️',
       title: 'Tormenta a ' + n.d + ' km de ' + p.label,
       line: 'Llegaría en ~' + fmtEta(n.eta) + '.',
-      action: 'Guardá lo que tengas afuera y cerrá las ventanas.',
+      action: '',
       cta: '⛈️', pill: '⛈️ Tormenta en camino'
     };
   }
@@ -1319,10 +1319,10 @@ function checkAlert(p, agg) {
     const info = levelInfo(agg);
     notify(
       `${L.emoji} ${L.name} · ${ph.emoji} ${ph.word} en ${p.label}`,
-      info.action,
+      info.line,
       'asn-' + p.id + '-clima'
     );
-    const msg = `${L.name}. ${ph.word} en ${p.label}. ${info.action}`;
+    const msg = `${L.name}. ${ph.word} en ${p.label}. ${info.line}`;
     /* suena solo cuando la alerta cambió, no al abrir la app ni en el recordatorio de los 30 min */
     const chime = prev !== undefined && changed ? playAlertSound(agg.level) : false;
     if (chime) setTimeout(() => speak(msg), 1250); /* primero la alarma, después la explicación */
@@ -1825,7 +1825,7 @@ function heroHtml(p) {
         : radarRain
           ? 'El radar ve lluvia sobre tu zona ahora mismo.'
           : 'Está lloviendo en tu zona ahora mismo.';
-      info.action = 'Si tenés que salir, llevá paraguas y evitá calles anegadas.';
+      info.action = '';
       info.cls = 'lv1';
       info.pill = '🟡 Lluvia ahora';
       info.rainNow = true;
@@ -1833,7 +1833,7 @@ function heroHtml(p) {
       info.title = 'Viento fuerte';
       info.emoji = '💨';
       info.line = 'Ráfagas de ' + Math.round(gf) + ' km/h ahora mismo.';
-      info.action = 'Asegurá lo que pueda volar en balcones y patios.';
+      info.action = '';
     }
   }
 
@@ -1843,9 +1843,7 @@ function heroHtml(p) {
     info.title = d.dict.titulo;
     info.emoji = d.dict.estado === 'agua_en_camino' ? '🌊' : d.dict.estado === 'dividido' ? '❔' : '⚠️';
     info.line = d.dict.texto;
-    info.action = d.dict.estado === 'agua_en_camino'
-      ? 'No cruces por donde el agua atraviesa la calle.'
-      : 'Mirá el detalle antes de salir.';
+    info.action = '';
   }
 
   /* Lluvia medida sobre la cuenca. Es medición, no pronóstico: pesa más que
@@ -1859,13 +1857,13 @@ function heroHtml(p) {
       info.emoji = '🌊';
       info.line = 'Entre ' + f1(a.bajo_m) + ' y ' + f1(a.alto_m) + ' m por encima de lo normal, que es ' +
         f1(a.normal_m) + ' m.';
-      info.action = 'No cruces por donde el agua atraviesa la calle.';
+      info.action = '';
     } else if (cu.estado === 'lluvia' && cu.lluvia && cu.cuenca) {
       info.title = 'Lluvia sobre la cuenca';
       info.emoji = '🌧️';
       info.line = 'Cayeron ' + (cu.lluvia.mm3h ?? 0) + ' mm en 3 h sobre ' + cu.cuenca.nombre +
         '. ' + red.informando + ' de ' + red.pluviometros + ' pluviómetros informando.';
-      info.action = 'El agua ya cayó en la cuenca. No estimamos a qué altura llegará el río.';
+      info.line += ' El agua ya cayó en la cuenca. No estimamos a qué altura llegará el río.';
     } else if (cu.estado === 'sin_dato' && info.emoji !== '🌧️' && (red.pluviometros || 0) >= 3) {
       info.line = 'De la cuenca tenemos poco dato: informan ' + red.informando +
         ' de ' + red.pluviometros + ' pluviómetros.';
@@ -1883,7 +1881,7 @@ function heroHtml(p) {
       info.line = mins <= 15
         ? 'Está empezando a llover en tu zona.'
         : 'Se espera lluvia en unos ' + mins + ' minutos.';
-      info.action = 'Si tenés que salir, llevá paraguas y evitá calles anegadas.';
+      info.action = '';
     }
   }
   const effLvl = Math.max(d.level, hyLvl, qLvl, info.rainNow ? 1 : 0);   // crecida, sismo, clima y lluvia ahora son alertas
@@ -1943,8 +1941,6 @@ function heroHtml(p) {
     ${brasilHtml(d)}
     ${votosHtml(d)}
 
-    <div class="action"><span class="cta">${info.cta}</span><span>${info.action}</span></div>
-
     ${gifOk ? `<div class="links" style="margin:8px 0 0">
       <button class="ghost" data-gif="${p.id}" style="padding:7px 12px;font-size:12px">Ver radar animado</button>
     </div>` : ''}
@@ -1958,8 +1954,6 @@ function heroHtml(p) {
     ${hyLvl >= 3 ? '' : windHtml(d)}
 
     ${hyLvl >= 3 ? '' : timelineHtml(d)}
-
-    ${hyLvl >= 3 ? '' : tilesHtml(d)}
 
     ${hyLvl >= 3 ? '' : `<div class="now"></div>`}
 
@@ -2435,21 +2429,6 @@ function windHtml(d) {
   </div>`;
 }
 
-function tilesHtml(d) {
-  const calm = d.level === 0 && !anyRain(d, 6);
-  const bici = !(d.level >= 2 || maxGust(d, 6) >= 50);
-  const auto = !(d.level >= 2 || d.hailPossible);
-  const items = [
-    ['☂️', 'Paraguas', calm ? 'No hace falta' : 'Llevalo', !calm],
-    ['👕', 'Tender', calm ? 'Sí, dale' : 'Mejor no', calm],
-    ['🚲', 'Bici', bici ? 'Sí' : 'Mejor no', bici],
-    ['🚗', 'Auto afuera', auto ? 'Sí' : 'Guardalo', auto]
-  ];
-  return '<div class="grid2">' + items.map(([i, t, v, ok]) =>
-    `<div class="tile ${ok ? 'yes' : 'no'}"><span class="ti">${i}</span><div><div class="tt">${t}</div><div class="tv">${v}</div></div></div>`
-  ).join('') + '</div>';
-}
-
 function probHtml(d) {
   const out = [];
 
@@ -2677,8 +2656,8 @@ const demo = { wind: 'moderado', phen: 'lluvia' };
 const INTRO_SCRIPT = 'ASN cuatro punto cero usa cinco colores. ' +
   'Verde: no hay alerta, está todo tranquilo. ' +
   'Amarilla: puede pasar algo, atención, no es grave. ' +
-  'Naranja: se viene lluvia, granizo o ráfagas fuertes. Guardá lo que tengas afuera. ' +
-  'Roja: riesgo alto, evitá salir en auto y seguí las indicaciones de las autoridades. ' +
+  'Naranja: se esperan lluvia, granizo o ráfagas fuertes. ' +
+  'Roja: riesgo alto por lluvia, granizo o ráfagas. ' +
   'Morada: fenómeno excepcional, riesgo extremo. ' +
   'Cada aviso lleva el icono del fenómeno: lluvia, llovizna, lluvia torrencial, granizo, ráfagas, tormenta eléctrica o nieve.';
 
@@ -2706,17 +2685,10 @@ function renderDemo() {
   const line = lvl >= 2 ? 'Varios escenarios coinciden para las próximas 3 horas.'
     : lvl === 1 ? 'Puede caer algo leve en las próximas 3 horas.'
       : 'No se espera nada raro en las próximas 3 horas.';
-  const action = lvl >= 3 ? 'Riesgo alto. Evitá salir en auto si no hace falta.'
-    : lvl === 2 ? 'Guardá lo que tengas afuera y cerrá las ventanas.'
-      : lvl === 1 ? 'Si salís, llevá paraguas por las dudas.'
-        : 'Buen momento para estar afuera.';
-  const cta = ['✅', '☂️', '⚠️', '🚨'][lvl];
-
   box.innerHTML = `<section class="hero lv${lvl}">
     <div class="where"><span>📍 <b>Así se vería</b></span><span class="chip3h">ejemplo</span></div>
     <div class="main"><div class="emoji">${emoji}</div>
       <div><div class="title">${title}</div><div class="line">${line}</div></div></div>
-    <div class="action"><span class="cta">${cta}</span><span>${action}</span></div>
   </section>`;
 
   document.querySelectorAll('#segWind button').forEach(b => b.classList.toggle('on', b.dataset.wind === demo.wind));
@@ -3364,7 +3336,7 @@ function recordFeedback(p, a) {
 /* ===================== Compartir la app ===================== */
 async function shareApp() {
   const url = location.origin + '/';
-  const text = 'ASN 4.0 te avisa antes de salir: lluvia fuerte, ráfagas, granizo y crecida del río en tus lugares. Gratis, sin publicidad y sin instalar nada.';
+  const text = 'ASN 4.0 informa lluvia fuerte, ráfagas, granizo y crecida del río en tus lugares. Gratis, sin publicidad y sin instalar nada.';
 
   try {
     if (navigator.share) {
