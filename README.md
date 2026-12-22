@@ -125,9 +125,12 @@ Las fuentes son modelos y redes independientes (ECMWF, NOAA, DWD, CMC vía Open-
 
 ## Calidad y seguridad
 
-- **9 tests E2E** con Playwright (`npm test`): carga, menú, rail con dos tarjetas, alineación de horas, día/noche, compartir según nivel, página de apoyo, OG del enlace y cabeceras de seguridad.
+- **Suite E2E** con Playwright (`npm test`): carga, menú, rail con dos tarjetas, alineación de horas, día/noche, compartir según nivel, página de apoyo, OG del enlace, cabeceras de seguridad, borrado y alta de lugares, alertas múltiples y consultas colgadas.
+- **Pruebas unitarias** (`npm run test:unit`): hidrología, sismos, cuencas, ETA de tormenta y estáticos de clics/fetch.
+- **Chequeo de arranque** (`npm run perf`): mide tiempo a la primera tarjeta contra producción.
+- **Auditoría funcional**: ver [docs/AUDITORIA.md](docs/AUDITORIA.md).
 - **CI** en cada push (`.github/workflows/ci.yml`): instala Chromium y corre la suite contra producción.
-- **CSP estricta**: `script-src 'self'`, sin scripts inline (el arranque vive en `boot.js`), `frame-ancestors 'none'`, `object-src 'none'`.
+- **CSP estricta**: `script-src 'self'` más un único hash para el auto-regreso de `/alerta/...`; sin `unsafe-inline`. `frame-ancestors 'none'`, `object-src 'none'`.
 - **Rate limiting** por IP en KV: hydro 60/10 min, ríos 30/10 min, suscripciones 20/10 min, prueba 10/10 min.
 - **Accesibilidad**: región `aria-live` para avisos, foco visible, `prefers-reduced-motion` y etiquetas por hora en la tira.
 
