@@ -2254,6 +2254,32 @@ async function cuencaFor(env, lat, lon) {
   const cRel = rel && Number.isFinite(rel.H_m) && Number.isFinite(rel.S)
     ? { ...c, H_m: rel.H_m, S: rel.S }
     : c;
+  /* La red de pluviómetros de la cuenca manda cuando el modelo no ve la
+     lluvia local (caso Anisacate: reanálisis 24 mm vs 70–120 mm reales).
+     Se toma el máximo entre pronóstico y observado. */
+  const obs = {
+    mm1: mm1 != null ? unDecimal(mm1) : null,
+    mm3: mm3 != null ? unDecimal(mm3) : null,
+    mm6: mm6 != null ? unDecimal(mm6) : null,
+    mm24: mm24 != null ? unDecimal(mm24) : null,
+    mm7: mm7 != null ? unDecimal(mm7) : null,
+    cobertura_pct: Math.round(cobertura * 100),
+    estaciones: informan.length,
+    fuente: 'Pluviómetros INA/red provincial'
+  };
+  const lluvia6 = Math.max((pron && pron.ok ? pron.lluvia6h_mm : 0) || 0, mm6 || 0);
+  const lluvia24 = Math.max((pron && pron.ok ? pron.lluvia24h_futura_mm : 0) || 0, (mm24 || 0) * 0.6);
+  const lluvia5 = Math.max((pron && pron.ok ? pron.lluvia5d_mm : 0) || 0, mm7 || 0);
+  const pronObs = (pron && pron.ok) || lluvia6 > 0 || lluvia24 > 0 || lluvia5 > 0
+    ? {
+      ok: true,
+      lluvia6h_mm: lluvia6,
+      lluvia24h_futura_mm: lluvia24,
+      lluvia5d_mm: lluvia5,
+      humedad: (pron && pron.ok) ? pron.humedad : null,
+      saturacion_pct: (pron && pron.ok) ? pron.saturacion_pct : null
+    }
+    : null;
   if (nd) {
     const p24 = mm24 ?? 0;
     let bajo, alto;
@@ -2276,8 +2302,8 @@ async function cuencaFor(env, lat, lon) {
     try {
       calc = calcularCuenca(cRel, {
         p24,
-        api5: (pron && pron.ok && pron.lluvia5d_mm != null) ? pron.lluvia5d_mm : mm7,
-        humedadSuelo: (pron && pron.ok) ? pron.humedad : undefined,
+        api5: (pronObs && pronObs.lluvia5d_mm != null) ? pronObs.lluvia5d_mm : mm7,
+        humedadSuelo: (pronObs && pronObs.humedad != null) ? pronObs.humedad : undefined,
         hidrograma: false
       });
     } catch (e) { calc = null; }
@@ -2334,8 +2360,8 @@ async function cuencaFor(env, lat, lon) {
       };
 
   let alertaPrev = null;
-  if (pron && pron.ok) {
-    try { alertaPrev = evaluarAlertaCuenca(c, pron, lat, lon, rel); } catch (e) { alertaPrev = null; }
+  if (pronObs && pronObs.ok) {
+    try { alertaPrev = evaluarAlertaCuenca(c, pronObs, lat, lon, rel); } catch (e) { alertaPrev = null; }
   }
 
   return {
@@ -2350,13 +2376,14 @@ async function cuencaFor(env, lat, lon) {
     nivel,
     altura,
     detalle,
-    pronostico: (pron && pron.ok) ? {
-      lluvia6h_mm: pron.lluvia6h_mm,
-      lluvia24h_mm: pron.lluvia24h_futura_mm,
-      lluvia5d_mm: pron.lluvia5d_mm,
-      humedad: pron.humedad,
-      saturacion_pct: pron.saturacion_pct,
-      puntos: pron.puntos
+    pronostico: (pronObs && pronObs.ok) ? {
+      lluvia6h_mm: pronObs.lluvia6h_mm,
+      lluvia24h_mm: pronObs.lluvia24h_futura_mm,
+      lluvia5d_mm: pronObs.lluvia5d_mm,
+      humedad: pronObs.humedad,
+      saturacion_pct: pronObs.saturacion_pct,
+      puntos: (pron && pron.ok) ? pron.puntos : null,
+      observado: obs
     } : null,
     alerta_prevista: alertaPrev,
     relieve: rel,

@@ -18,6 +18,10 @@ alertas.
    húmedo > 78 %) y se combina con API5 tomando la condición más húmeda.
    Ajusta el CN de la cuenca (SCS) antes de calcular escorrentía.
 4. **Lluvia del evento** = máx(lluvia 6 h, 0,6 × lluvia 24 h).
+   Se combina con la **red de pluviómetros de la cuenca** (INA/SGA/APRHI):
+   se toma el máximo entre pronóstico y observado (6 h, 24 h×0,6 y 5 días),
+   porque el modelo puede no ver lluvias locales. La respuesta incluye
+   `pronostico.observado` con mm1/mm3/mm6/mm24/mm7, cobertura y estaciones.
 5. **Motor** (`hidro-calculo.js`): CN → lluvia efectiva → caudal pico →
    tirante/velocidad → celeridad → hora de llegada a cada checkpoint.
 6. **Nivel de aviso** (`nivelPorLluvia`, corregido por AMC):
