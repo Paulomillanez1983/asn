@@ -285,3 +285,43 @@ test('mientras carga muestra "Estamos monitoreando el radar…" y no espera a to
   await expect(page.locator('.hero .title').first()).toContainText('Estamos monitoreando el radar', { timeout: 900 });
   await expect(page.locator('.hero .line').first()).toContainText('El contenido aparece a medida que llega');
 });
+
+test('el pico de un episodio cerrado no se arrastra al episodio siguiente', async ({ page }) => {
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+  const out = await page.evaluate(async () => {
+    const wait = () => new Promise(r => setTimeout(r, 200));
+    const p = S.places[0], d = S.data.t1;
+    d.wx = { current: { precipitation: 0, weather_code: 1, wind_gusts_10m: 10 }, hourly: { precipitation: [0] } };
+    d.sinDato = false; d.hydro = null;
+    d.level = 3; checkAlert(p, d);
+    d.level = 0; checkAlert(p, d); checkAlert(p, d);
+    await wait();
+    const trasCierre = S.last.t1.peak;
+    window.__notifs.length = 0;
+    d.level = 1; checkAlert(p, d);
+    await wait();
+    d.level = 0; checkAlert(p, d); checkAlert(p, d);
+    await wait();
+    const clear = window.__notifs.filter(n => n.title.includes('Sin alerta'));
+    return { trasCierre, body: clear[0] && clear[0].body };
+  });
+  expect(out.trasCierre).toBe(0);
+  expect(out.body).toContain('El pico de este episodio fue nivel 1');
+});
+
+test('si el radar no responde, la tarjeta no afirma calma', async ({ page }) => {
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+  await page.evaluate(() => {
+    const d = S.data.t1;
+    d.level = 0; d.sinDato = false; d.hydro = null;
+    d.radar = 'unknown'; d.radarPending = false;
+    d.wx = { current: { precipitation: 0, weather_code: 1, wind_gusts_10m: 8 }, hourly: { precipitation: [0] } };
+    paint();
+  });
+  await expect(page.locator('.hero .title')).toContainText('Sin radar en este momento');
+  await expect(page.locator('.hero')).not.toContainText('Todo tranquilo');
+});

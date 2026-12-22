@@ -23,7 +23,7 @@ const CBA = { lat: -31.42, lon: -64.18 };
 const PLAN = { gratis: 2, pro: 5, precio: 20000, dias: 60 };
 /* Se compara con /version.json. Si no coincide, se limpia caché/SW y se
    recarga: así una PWA vieja no queda pegada a una versión anterior. */
-const APP_VERSION = '123';
+const APP_VERSION = '124';
 
 /* Escala de 5 colores (base Météo-France + nivel excepcional morado) */
 const LEVELS = [
@@ -1220,7 +1220,10 @@ async function refresh() {
     try {
       fn(cur);
       applyLearning(p, cur);
-      if (revisarClima) checkAlert(p, cur);
+      /* El seguimiento del episodio se hace acá, cuando el radar ya contestó:
+         si se hiciera antes, una vuelta sin lluvia de modelo cerraría el
+         episodio mientras el radar todavía lo estaba sosteniendo. */
+      if (revisarClima) { trackAlert(p, cur); checkAlert(p, cur); }
       checkExtraAlerts(p, cur);
       save();
       paintSoon();
@@ -1261,7 +1264,6 @@ async function refresh() {
       S.data[p.id] = agg;
       agg.levelEfectivo = effectiveLevel(agg);
       ok++;
-      trackAlert(p, agg);
       /* si el pronóstico ya marca alerta se avisa; si está seco, esperamos al
          radar para no contar dos veces una lectura baja en la misma vuelta */
       if (agg.level >= 1) checkAlert(p, agg);
@@ -1384,7 +1386,7 @@ function checkAlert(p, agg) {
         'No llegan datos para tu zona. Retiramos el aviso anterior, pero no podemos confirmar calma.',
         'asn-' + p.id + '-clima');
       speak('Retiramos el aviso en ' + p.label + '. No llegan datos, así que no podemos confirmar calma.');
-      S.last[p.id] = { level: 0, at: 0, ph: '', peak: prevPeak, peakAt: prevPeakAt, since: 0, lowCount: 0 };
+      S.last[p.id] = { level: 0, at: 0, ph: '', peak: 0, peakAt: 0, since: 0, lowCount: 0 };
       return;
     }
     if (!riverOn && prevLow + 1 < 2) {
@@ -1406,7 +1408,9 @@ function checkAlert(p, agg) {
         : '';
       notify('🟢 Sin alerta · ' + info.title + ' en ' + p.label, info.line + picoTxt, 'asn-' + p.id + '-clima');
       speak('Bajó la alerta en ' + p.label + '. ' + info.line + picoTxt);
-      S.last[p.id] = { level: 0, at: 0, ph: '', peak: prevPeak, peakAt: prevPeakAt, since: 0, lowCount: 0 };
+      /* episodio cerrado: el pico se descuenta al avisar y no debe arrastrarse
+         al episodio siguiente */
+      S.last[p.id] = { level: 0, at: 0, ph: '', peak: 0, peakAt: 0, since: 0, lowCount: 0 };
       return;
     }
   }
@@ -1436,8 +1440,12 @@ function checkAlert(p, agg) {
       since: prevSince || now, lowCount: 0
     };
   } else {
+    /* `riverOn` puede sostener el aviso con el clima ya en 0: en ese caso el
+       episodio sigue abierto y conserva su pico; si no hay episodio, se limpia */
     S.last[p.id] = {
-      level: 0, at: 0, ph: '', peak: prevPeak, peakAt: prevPeakAt,
+      level: 0, at: 0, ph: '',
+      peak: prevLevel >= 1 ? prevPeak : 0,
+      peakAt: prevLevel >= 1 ? prevPeakAt : 0,
       since: 0, lowCount: 0
     };
   }
@@ -1474,7 +1482,7 @@ function checkExtraAlerts(p, agg) {
       type: 'sismo', level: lv,
       sig: String(ev.id || ev.time || '') + '|' + lv,
       title: `${L.emoji} ${L.name} · 🏚️ Sismo M${Number(ev.mag).toFixed(1)} a ${ev.distKm} km de ${p.label}`,
-      body: `Intensidad estimada ${ev.mmi} (MMI). ${ev.place ? 'USGS: ' + ev.place + '. ' : ''}Es un sismo ya registrado, no una predicción.`
+      body: `Intensidad estimada ${ev.mmi} (MMI). ${ev.place ? (ev.fuente || 'USGS') + ': ' + ev.place + '. ' : ''}Es un sismo ya registrado, no una predicción.`
     });
   }
 
@@ -1905,6 +1913,13 @@ function heroHtml(p) {
     info.title = 'Estamos monitoreando el radar…';
     info.emoji = '🛰️';
     info.line = 'Consultando si está lloviendo ahora en tu zona.';
+    info.action = '';
+  }
+  /* el radar falló: no se afirma calma como si se hubiera comprobado */
+  if (weatherPrimary && !hyLvl && d.radar === 'unknown' && !d.radarPending && !(d.level >= 1)) {
+    info.title = 'Sin radar en este momento';
+    info.emoji = '🛰️';
+    info.line = 'El radar no respondió; el pronóstico no marca lluvia. Lo volvemos a intentar en la próxima actualización.';
     info.action = '';
   }
   /* si está lloviendo ahora, la tarjeta lo dice: no se muestra calma mientras cae agua.

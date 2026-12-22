@@ -55,7 +55,7 @@ async function route(request, env, ctx) {
 
     /* versión para forzar la actualización de PWAs viejas */
     if (url.pathname === '/api/version') {
-      return json({ version: '123', at: Date.now() });
+      return json({ version: '124', at: Date.now() });
     }
 
     if (url.pathname.startsWith('/api/')) {
@@ -496,7 +496,20 @@ async function api(req, env, url) {
 
     /* acta de auditoría: la última guardada, o una nueva con ?run=1 */
     if (url.pathname === '/api/audit') {
-      if (url.searchParams.get('run') === '1') return json(await guardarActa(env));
+      if (url.searchParams.get('run') === '1') {
+        /* recalcular el acta consulta varias fuentes externas: sin límite,
+           cualquiera podía dispararlo en bucle y agotar las subrequests */
+        const owner = url.searchParams.get('k') && env.OWNER_KEY && url.searchParams.get('k') === env.OWNER_KEY;
+        if (!owner) {
+          let last = 0;
+          try { last = Number(await env.SUBS.get('audit:last')) || 0; } catch (e) { last = 0; }
+          if (Date.now() - last < 5 * 60 * 1000) {
+            return json({ ok: false, espera: true, nota: 'El acta se recalcula como mucho cada 5 minutos.' }, 429);
+          }
+          try { await env.SUBS.put('audit:last', String(Date.now()), { expirationTtl: 3600 }); } catch (e) { }
+        }
+        return json(await guardarActa(env));
+      }
       const now = Date.now();
       for (let i = 0; i < 3; i++) {
         const k = 'audit/' + new Date(now - i * 3600000).toISOString().slice(0, 13) + '.json';
@@ -1365,8 +1378,17 @@ function hydroWords(level, o) {
   return { headline, line, advice, detail, measured, history, peakTxt, trendTxt };
 }
 
+/* Estación de embalse, lago o dique: su "nivel" no es la altura de escala
+   de un río y no se puede leer contra umbrales de crecida. */
+function esEstacionEmbalse(st) {
+  if (!st) return false;
+  const n = String(st.n || '') + ' ' + String(st.r || '');
+  return /^(EML|EMB|DKE|DIA)\b/i.test(String(st.n || '').trim()) ||
+    /\b(embalse|dique|lago|represa)\b/i.test(n);
+}
+
 async function hydroFor(env, lat, lon) {
-  const key = `hydro:v12:${lat.toFixed(3)},${lon.toFixed(3)}`;
+  const key = `hydro:v13:${lat.toFixed(3)},${lon.toFixed(3)}`;
   const hit = await cGet(key, 30 * 60 * 1000);
   if (hit) return hit;
 
@@ -1410,7 +1432,7 @@ async function hydroFor(env, lat, lon) {
   } catch (e) { }
 
   try { out.stations = await inaNear(env, lat, lon); } catch (e) { }
-  const st = out.stations[0];
+  const st = out.stations.find(x => !esEstacionEmbalse(x));
   const inaName = st && st.r ? (String(st.r).toUpperCase().startsWith('PARANA') ? 'Paraná' : st.r) : null;
 
   if (inaName && st.d != null && (!riverPoint || st.d <= riverPoint.d)) {
@@ -1428,10 +1450,17 @@ async function hydroFor(env, lat, lon) {
   let probe = null, src = null, obs = null, bestScore = null;
   for (const cand of out.stations.slice(0, 6)) {
     try {
+      /* Un embalse o dique mide cota o profundidad, no la altura de escala
+         de un río: compararlo con umbrales de crecida da lecturas sin sentido
+         (Lago San Roque informaba 34 m como si fuera un río desbordado). */
+      if (esEstacionEmbalse(cand)) continue;
       const s2 = await inaSeries(env, cand);
       if (!s2) continue;
       const o2 = await inaNow(env, s2.seriesId);
       if (!o2 || o2.now == null) continue;
+      /* más de 10 m de altura de escala no es una crecida de río en estas
+         cuencas: es otra referencia y se descarta en vez de mostrarla */
+      if (!(Math.abs(o2.now) <= 10)) continue;
       /* no alcanza con que exista una serie: Villa María tiene una vieja que
          terminó en 2022 y otra al lado que llega a hoy. Se prefiere la
          lectura fresca, después la que tiene historial, después la más cerca. */
@@ -1834,6 +1863,8 @@ async function guardarActa(env) {
     const a = await auditData(env);
     const k = 'audit/' + a.hora.slice(0, 13) + '.json';
     await env.NOWCAST.put(k, JSON.stringify(a), { httpMetadata: { contentType: 'application/json' } });
+    /* marca para el límite de recálculo pedido desde la API */
+    try { await env.SUBS.put('audit:last', String(Date.now()), { expirationTtl: 3600 }); } catch (e) { }
     return a;
   } catch (e) { return null; }
 }
@@ -1848,8 +1879,14 @@ async function runAlerts(env) {
       ncOk = !!(nc.generado && Date.now() - Date.parse(nc.generado) < 30 * 60 * 1000);
     }
   } catch (e) { nc = null; }
-  const list = await env.SUBS.list({ prefix: 'sub:' });
-  for (const k of list.keys) {
+  /* KV devuelve como máximo 1000 claves por página: sin cursor, a partir del
+     suscriptor 1001 nadie recibía avisos. Mismo patrón que pushOwner. */
+  let cursor = null, paginas = 0;
+  do {
+    let list = null;
+    try { list = await env.SUBS.list({ prefix: 'sub:', cursor }); } catch (e) { list = null; }
+    if (!list) break;
+    for (const k of list.keys) {
     const raw = await env.SUBS.get(k.name);
     let rec = null;
     try { rec = raw ? JSON.parse(raw) : null; } catch (e) { rec = null; }
@@ -2043,7 +2080,7 @@ async function runAlerts(env) {
                 const rq = await sendPush(
                   env, rec.sub,
                   `${Lq.emoji} ${Lq.name} · 🏚️ Sismo M${Number(ev.mag).toFixed(1)} a ${ev.distKm} km de ${tag}`,
-                  `Intensidad estimada ${ev.mmi} (MMI). ${ev.place ? 'Reportado por USGS: ' + ev.place + '. ' : ''}` +
+                  `Intensidad estimada ${ev.mmi} (MMI). ${ev.place ? 'Reportado por ' + (ev.fuente || 'USGS') + ': ' + ev.place + '. ' : ''}` +
                   `No es una predicción: es un sismo ya registrado.`,
                   'quake-' + tag, 'quake', q.level
                 );
@@ -2098,7 +2135,10 @@ async function runAlerts(env) {
     const out = JSON.stringify(rec);
     if (gone) await env.SUBS.delete(k.name);
     else if (out !== raw) await kvPut(env, k.name, out);
-  }
+    }
+    cursor = list.list_complete ? null : list.cursor;
+    paginas++;
+  } while (cursor && paginas < 50);
 }
 
 
