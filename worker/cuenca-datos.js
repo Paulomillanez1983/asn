@@ -73,6 +73,59 @@ const CORDOBA = [
     ]]
   },
   {
+    id: 'yuspe',
+    n: 'Río Yuspe (Punilla)',
+    area: 190,
+    prov: 'Córdoba',
+    L_km: 38,
+    S: 0.035,
+    H_m: 900,
+    cn: 76,
+    section: { b: 8, z: 1.5, n: 0.045 },
+    checkpoints: [
+      { name: 'Sierras Chicas (naciente)', tipo: 'sierra', km: 0, lat: -31.34, lon: -64.80 },
+      { name: 'Valle del Yuspe', tipo: 'localidad', km: 18, lat: -31.26, lon: -64.70 },
+      { name: 'La Juntura (nace el Cosquín)', tipo: 'rio', km: 38, lat: -31.24, lon: -64.55 }
+    ],
+    r: [[[-31.36, -64.82], [-31.20, -64.70], [-31.20, -64.62], [-31.36, -64.62]]]
+  },
+  {
+    id: 'san_francisco',
+    n: 'Río San Francisco (Punilla)',
+    area: 220,
+    prov: 'Córdoba',
+    L_km: 42,
+    S: 0.030,
+    H_m: 800,
+    cn: 77,
+    section: { b: 9, z: 1.5, n: 0.045 },
+    checkpoints: [
+      { name: 'Sierras Chicas (naciente)', tipo: 'sierra', km: 0, lat: -31.15, lon: -64.66 },
+      { name: 'La Falda', tipo: 'ciudad', km: 10, lat: -31.09, lon: -64.49 },
+      { name: 'Valle Hermoso', tipo: 'localidad', km: 24, lat: -31.12, lon: -64.48 },
+      { name: 'La Juntura (nace el Cosquín)', tipo: 'rio', km: 42, lat: -31.24, lon: -64.55 }
+    ],
+    r: [[[-31.18, -64.68], [-31.00, -64.68], [-31.00, -64.44], [-31.18, -64.44]]]
+  },
+  {
+    id: 'cosquin',
+    n: 'Río Cosquín (Punilla)',
+    area: 130,
+    prov: 'Córdoba',
+    L_km: 22,
+    S: 0.020,
+    H_m: 400,
+    cn: 78,
+    section: { b: 9, z: 1.5, n: 0.042 },
+    checkpoints: [
+      { name: 'La Juntura (Yuspe + San Francisco)', tipo: 'rio', km: 0, lat: -31.24, lon: -64.55 },
+      { name: 'Cosquín', tipo: 'ciudad', km: 8, lat: -31.25, lon: -64.48 },
+      { name: 'Bialet Massé', tipo: 'localidad', km: 18, lat: -31.32, lon: -64.47 },
+      { name: 'Desembocadura (San Roque)', tipo: 'dique', km: 22, lat: -31.38, lon: -64.47 }
+    ],
+    r: [[[-31.32, -64.58], [-31.20, -64.58], [-31.20, -64.42], [-31.32, -64.42]]]
+  },
+  {
     id: 'suquia',
     n: 'Río Suquía (Primero)',
     area: 1750,
@@ -258,6 +311,41 @@ const CORDOBA = [
       [-30.68, -65.58], [-30.54, -65.20], [-30.76, -65.02], [-31.16, -65.04],
       [-31.32, -65.44], [-31.06, -65.72]
     ]]
+  },
+  {
+    id: 'panaholma',
+    n: 'Río Panaholma (Traslasierra)',
+    area: 320,
+    prov: 'Córdoba',
+    L_km: 36,
+    S: 0.025,
+    H_m: 900,
+    cn: 77,
+    section: { b: 10, z: 1.5, n: 0.045 },
+    checkpoints: [
+      { name: 'Sierras de Pocho (naciente)', tipo: 'sierra', km: 0, lat: -31.45, lon: -65.18 },
+      { name: 'Panaholma', tipo: 'localidad', km: 14, lat: -31.55, lon: -65.05 },
+      { name: 'Villa Cura Brochero', tipo: 'localidad', km: 30, lat: -31.67, lon: -65.02 },
+      { name: 'Juntura (nace Los Sauces)', tipo: 'rio', km: 36, lat: -31.72, lon: -65.00 }
+    ],
+    r: [[[-31.62, -65.22], [-31.40, -65.22], [-31.38, -65.05], [-31.62, -64.98]]]
+  },
+  {
+    id: 'mina_clavero',
+    n: 'Río Mina Clavero (Traslasierra)',
+    area: 260,
+    prov: 'Córdoba',
+    L_km: 32,
+    S: 0.028,
+    H_m: 850,
+    cn: 78,
+    section: { b: 10, z: 1.5, n: 0.045 },
+    checkpoints: [
+      { name: 'Sierras (naciente)', tipo: 'sierra', km: 0, lat: -31.86, lon: -65.10 },
+      { name: 'Mina Clavero', tipo: 'ciudad', km: 26, lat: -31.72, lon: -65.00 },
+      { name: 'Juntura (nace Los Sauces)', tipo: 'rio', km: 32, lat: -31.72, lon: -65.00 }
+    ],
+    r: [[[-31.86, -65.14], [-31.66, -65.12], [-31.64, -64.96], [-31.86, -64.96]]]
   },
   {
     id: 'sauces',

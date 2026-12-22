@@ -28,3 +28,20 @@ test('relieve: respuesta inválida devuelve null', async () => {
   assert.equal(await relieveCuenca(c, async () => ({ ok: true, json: async () => ({}) })), null);
   await assert.rejects(() => relieveCuenca(c, async () => ({ ok: false, status: 500 })));
 });
+
+test('relieve en lote: una sola llamada para varias cuencas', async () => {
+  const { relieveBatch } = await import('../worker/relieve.js');
+  const a = CUENCAS.find(x => x.id === 'anisacate');
+  const b = CUENCAS.find(x => x.id === 'san_antonio');
+  let llamadas = 0;
+  const fetchMock = async u => {
+    llamadas++;
+    assert.ok(u.includes('latitude=') && u.includes(','));
+    return { ok: true, json: async () => ({ elevation: [1300, 700, 1400, 500] }) };
+  };
+  const r = await relieveBatch([a, b], fetchMock);
+  assert.equal(llamadas, 1);
+  assert.equal(r.anisacate.H_m, 600);
+  assert.equal(r.san_antonio.H_m, 900);
+  assert.ok(r.anisacate.S > 0 && r.san_antonio.S > 0);
+});

@@ -12,7 +12,7 @@ import { calcularCuenca, calcularCanal } from './hidro-calculo.js';
 import { leerSismos, resumenSismos } from './sismos.js';
 import { crearCodigo, verificarCodigo } from './licencias.js';
 import { pronosticoCuenca, evaluarAlertaCuenca, nivelPorLluvia } from './pronostico-cuenca.js';
-import { relieveCuenca } from './relieve.js';
+import { relieveCuenca, relieveBatch } from './relieve.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -780,8 +780,10 @@ async function api(req, env, url) {
 
   /* Estado de riesgo previsto para TODAS las cuencas y subcuencas. */
   if (url.pathname === '/api/riesgo-cuencas' && req.method === 'GET') {
+    const relMap = await relieveAllFor(env, CUENCAS);
     const out = await Promise.all(CUENCAS.map(async c => {
-      const [pron, rel] = await Promise.all([pronosticoFor(env, c), relieveFor(env, c)]);
+      const pron = await pronosticoFor(env, c);
+      const rel = relMap[c.id] || null;
       const cps = c.checkpoints || [];
       const rep = cps.length > 1 ? cps[1] : (cps[0] || null);
       let alerta = null;
@@ -2146,6 +2148,30 @@ async function relieveFor(env, c) {
   try { out = await relieveCuenca(c); } catch (e) { out = null; }
   if (out) await cPut(key, out, 7 * 24 * 3600);
   return out;
+}
+
+/* Relieve para muchas cuencas con UNA llamada a elevación (límite de
+   subrequests del Worker). Usa caché por cuenca y completa solo las faltantes. */
+async function relieveAllFor(env, list) {
+  const map = {};
+  const faltan = [];
+  for (const c of list) {
+    const hit = await cGet('rel:v1:' + c.id, 7 * 24 * 3600 * 1000);
+    if (hit) map[c.id] = hit; else faltan.push(c);
+  }
+  if (faltan.length) {
+    try {
+      const batch = await relieveBatch(faltan);
+      for (const c of faltan) {
+        const r = batch[c.id] || null;
+        map[c.id] = r;
+        if (r) await cPut('rel:v1:' + c.id, r, 7 * 24 * 3600);
+      }
+    } catch (e) {
+      for (const c of faltan) if (!(c.id in map)) map[c.id] = null;
+    }
+  }
+  return map;
 }
 
 async function cuencaFor(env, lat, lon) {

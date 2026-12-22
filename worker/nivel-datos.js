@@ -25,9 +25,34 @@ export const NIVEL_CUENCA = {
     nota: 'Subcuenca serrana de respuesta rápida (Tala Huasi / Icho Cruz).'
   },
   anisacate: {
-    normal_m: 0.35, rise_min_m: 0.80, rise_max_m: 2.20, dias: 60,
+    normal_m: 0.00, rise_min_m: 0.50, rise_max_m: 1.10, dias: 830,
     c_bajo: 0.280, c_alto: 0.620, area_km2: 240,
-    nota: 'Subcuenca serrana de respuesta rápida (Anisacate / Costa Azul).'
+    nota: 'Subcuenca serrana rápida. Subas calibradas con la serie Hm4h de Anisacate-Santa Ana (2024-2026): p95 0,11 m, p99 0,38 m, máximo 1,02 m; evento dic-2026 0,94 m en 4 h.'
+  },
+  yuspe: {
+    normal_m: 0.45, rise_min_m: 0.50, rise_max_m: 1.40, dias: 60,
+    c_bajo: 0.270, c_alto: 0.580, area_km2: 190,
+    nota: 'Subcuenca serrana del Yuspe; alimenta el Cosquín y San Roque.'
+  },
+  san_francisco: {
+    normal_m: 0.50, rise_min_m: 0.50, rise_max_m: 1.40, dias: 60,
+    c_bajo: 0.270, c_alto: 0.580, area_km2: 220,
+    nota: 'Subcuenca serrana del San Francisco (La Falda / Valle Hermoso).'
+  },
+  cosquin: {
+    normal_m: 0.60, rise_min_m: 0.40, rise_max_m: 1.20, dias: 60,
+    c_bajo: 0.260, c_alto: 0.570, area_km2: 130,
+    nota: 'Río Cosquín, formado por Yuspe y San Francisco; desemboca en San Roque.'
+  },
+  panaholma: {
+    normal_m: 0.55, rise_min_m: 0.45, rise_max_m: 1.30, dias: 60,
+    c_bajo: 0.270, c_alto: 0.590, area_km2: 320,
+    nota: 'Río Panaholma; junto al Mina Clavero forman el río de los Sauces.'
+  },
+  mina_clavero: {
+    normal_m: 0.55, rise_min_m: 0.45, rise_max_m: 1.30, dias: 60,
+    c_bajo: 0.270, c_alto: 0.590, area_km2: 260,
+    nota: 'Río Mina Clavero; junto al Panaholma forman el río de los Sauces.'
   },
   suquia: {
     normal_m: 0.85, rise_min_m: 0.10, rise_max_m: 0.30, dias: 365,

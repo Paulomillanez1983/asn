@@ -170,7 +170,7 @@ test('estado de riesgo para todas las cuencas y subcuencas', async ({ request })
   expect(j.ok).toBe(true);
   expect(j.cuencas.length).toBeGreaterThanOrEqual(21);
   const ids = j.cuencas.map(c => c.id);
-  for (const id of ['anisacate', 'san_antonio', 'suquia', 'xanaes', 'ctalamochita', 'chocancharava', 'dulce', 'cruzdel_eje', 'pichanas', 'sauces', 'popopis']) {
+  for (const id of ['anisacate', 'san_antonio', 'yuspe', 'san_francisco', 'cosquin', 'panaholma', 'mina_clavero', 'suquia', 'xanaes', 'ctalamochita', 'chocancharava', 'dulce', 'cruzdel_eje', 'pichanas', 'sauces', 'popopis']) {
     expect(ids).toContain(id);
   }
   for (const c of j.cuencas) {
