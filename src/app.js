@@ -1584,6 +1584,7 @@ function viewEmpty() {
       <button class="ghost" id="gps">📍 Usar mi ubicación</button>
     </div>
     <p class="hint">Se guarda solo en este teléfono.</p>
+    <p class="hint"><a href="cuencas.html" style="color:#7cc4ff">Ver estado de todas las cuencas</a></p>
   </div>
   ${canInstall ? installBanner() : ''}
   ${notifyBanner()}`;
@@ -2608,6 +2609,7 @@ function viewSettings() {
   <div class="sec">Tus lugares (${S.places.length}/${pro ? PLAN.pro : PLAN.gratis})</div>
   <div class="card list">${rows}</div>
   <button id="addPlace" class="ghost" style="width:100%">＋ Agregar otro lugar</button>
+  <a class="ghost" href="cuencas.html" style="display:block;text-align:center;margin-top:8px;text-decoration:none">Ver estado de todas las cuencas</a>
 
   <div class="sec">Plan</div>
   <div class="card">

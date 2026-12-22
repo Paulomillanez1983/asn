@@ -183,3 +183,29 @@ test('estado de riesgo para todas las cuencas y subcuencas', async ({ request })
     }
   }
 });
+
+test('la página pública de cuencas muestra todas las cuencas y sus alertas', async ({ page }) => {
+  await page.route('**/api/riesgo-cuencas', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({
+      ok: true, generado: Date.now(),
+      cuencas: [
+        { id: 'anisacate', n: 'Río Anisacate (Paravachasca)', prov: 'Córdoba', tipo: 'cuenca',
+          pronostico: { lluvia6h_mm: 70, lluvia24h_mm: 90, humedad: 0.38, saturacion_pct: 84 },
+          relieve: { H_m: 359, S: 0.0083 },
+          alerta: { nivel: 3, titulo: 'Crecida probable', detalle: 'Cuenca Río Anisacate: se esperan 70 mm.', punto: { n: 'Costa Azul' }, eta_h: 1.8 } },
+        { id: 'suquia', n: 'Río Suquía (Primero)', prov: 'Córdoba', tipo: 'cuenca',
+          pronostico: { lluvia6h_mm: 2, lluvia24h_mm: 4, humedad: 0.2, saturacion_pct: 44 },
+          relieve: { H_m: 556, S: 0.0028 }, alerta: null }
+      ]
+    })
+  }));
+  await page.goto('/cuencas.html');
+  await expect(page.locator('#meta')).toContainText('2 cuencas y subcuencas');
+  await expect(page.locator('#meta')).toContainText('1 con aviso');
+  const anis = page.locator('[data-basin="anisacate"]');
+  await expect(anis).toContainText('Crecida probable');
+  await expect(anis).toContainText('70 mm');
+  await expect(anis).toContainText('Costa Azul');
+  await expect(page.locator('[data-basin="suquia"]')).toContainText('Sin alerta');
+});

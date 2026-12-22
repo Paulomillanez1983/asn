@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cuencas y subcuencas · ASN 4.0</title>
+<meta name="theme-color" content="#070d18">
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:#070d18;color:#dbe6f7;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:18px 14px 40px}
+  a{color:#7cc4ff;text-decoration:none}
+  header{max-width:920px;margin:0 auto 14px}
+  h1{font-size:21px;margin:8px 0 4px}
+  .sub{color:#8fa3c0;font-size:13px;margin:0}
+  .bar{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}
+  button{background:#16243a;color:#dbe6f7;border:1px solid #2a3a52;border-radius:10px;padding:8px 12px;font-size:13px}
+  main{max-width:920px;margin:0 auto;display:grid;gap:10px}
+  .card{background:#0d1726;border:1px solid #1e2b40;border-radius:14px;padding:13px 14px}
+  .row{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+  .name{font-weight:700;font-size:15px}
+  .prov{font-size:12px;color:#8fa3c0;margin-top:2px}
+  .badge{font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;white-space:nowrap}
+  .n0{background:#12301f;color:#6ee7a8}
+  .n1{background:#3a3210;color:#fde68a}
+  .n2{background:#3a2410;color:#fdba74}
+  .n3{background:#3a1616;color:#fca5a5}
+  .n4{background:#2d1440;color:#d8b4fe}
+  .metrics{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+  .m{background:#111f33;border-radius:9px;padding:6px 8px;font-size:12px;color:#b9c9df}
+  .m b{color:#fff}
+  .detail{margin-top:8px;font-size:12.5px;color:#b9c9df;line-height:1.45}
+  .warn{border-color:#7f1d1d}
+  .empty,.err{color:#8fa3c0;font-size:14px;padding:14px}
+</style>
+</head>
+<body>
+<header>
+  <a href="/">← Volver a ASN</a>
+  <h1>Cuencas y subcuencas</h1>
+  <p class="sub" id="meta">Cargando estado…</p>
+  <div class="bar">
+    <span class="sub">Lluvia pronosticada, humedad del suelo, relieve y llegada estimada.</span>
+    <button id="reload">Actualizar</button>
+  </div>
+</header>
+<main id="list"><div class="empty">Cargando…</div></main>
+<script src="cuencas.js" defer></script>
+</body>
+</html>
