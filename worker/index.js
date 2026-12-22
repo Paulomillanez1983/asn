@@ -56,7 +56,7 @@ async function route(request, env, ctx) {
 
     /* versión para forzar la actualización de PWAs viejas */
     if (url.pathname === '/api/version') {
-      return json({ version: '128', at: Date.now() });
+      return json({ version: '129', at: Date.now() });
     }
 
     if (url.pathname.startsWith('/api/')) {
@@ -2639,13 +2639,16 @@ async function dictamen(env, lat, lon) {
     votos.push({ fuente: 'Nivel del río', voto: null, detalle: 'sin medición' });
   }
 
-  /* 3. Suba esperada por el modelo de escorrentía */
+  /* 3. Suba esperada por el modelo de escorrentía: vota según la suba que
+     calcula, no según la lluvia. Antes usaba el mismo mm/24h que la fuente 1
+     y contaba dos veces el mismo dato. */
   if (cue && cue.ok && cue.altura) {
+    const sube = Number(cue.altura.alto_m) || 0;
     votos.push({
       fuente: 'Suba esperada (escorrentía)',
-      valor: cue.altura.alto_m,
+      valor: sube,
       unidad: 'm',
-      voto: (cue.lluvia.mm24h ?? 0) >= 20 ? 2 : (cue.lluvia.mm24h ?? 0) >= 5 ? 1 : 0,
+      voto: sube >= 2 ? 2 : sube >= 0.5 ? 1 : 0,
       detalle: 'rango ' + cue.altura.bajo_m + ' a ' + cue.altura.alto_m + ' m'
     });
   } else {
@@ -2692,6 +2695,15 @@ async function dictamen(env, lat, lon) {
     estado = 'sin_senal';
     titulo = 'Sin señal de agua';
     texto = 'Las ' + validos.length + ' fuentes válidas coinciden en que no hay agua en camino.';
+  } else if (altos === 0) {
+    /* Señales parciales sin ninguna alta: hubo lluvia en la cuenca o el suelo
+       está húmedo, pero el río no marca suba. Llamarlo "señales divididas"
+       confundía: no hay contradicción, simplemente no hay agua en camino. */
+    estado = 'parcial';
+    titulo = 'Sin agua en camino';
+    texto = 'Hay señal parcial en ' + (altos + medios) + ' de ' + validos.length + ' fuentes (' +
+      validos.filter(v => v.voto >= 1).map(v => v.fuente.toLowerCase()).join(', ') +
+      '). Ninguna marca agua en camino.';
   } else if (acuerdo >= 75) {
     estado = 'atencion';
     titulo = 'Conviene mirar';

@@ -23,7 +23,7 @@ const CBA = { lat: -31.42, lon: -64.18 };
 const PLAN = { gratis: 2, pro: 5, precio: 20000, dias: 60 };
 /* Se compara con /version.json. Si no coincide, se limpia caché/SW y se
    recarga: así una PWA vieja no queda pegada a una versión anterior. */
-const APP_VERSION = '128';
+const APP_VERSION = '129';
 
 /* Escala de 5 colores (base Météo-France + nivel excepcional morado) */
 const LEVELS = [
@@ -1981,9 +1981,12 @@ function heroHtml(p) {
 
   /* Dictamen del motor: si las fuentes coinciden, manda sobre el pronóstico
      de la ciudad. Nunca sobre una alerta de río ya declarada. */
-  if (weatherPrimary && !hyLvl && !info.rainNow && !info.forecastAlert && d.dict && (d.dict.estado === 'agua_en_camino' || d.dict.estado === 'atencion' || d.dict.estado === 'dividido')) {
+  if (weatherPrimary && !hyLvl && !info.rainNow && !info.forecastAlert && d.dict &&
+      (d.dict.estado === 'agua_en_camino' || d.dict.estado === 'atencion' || d.dict.estado === 'dividido' || d.dict.estado === 'parcial')) {
     info.title = d.dict.titulo;
-    info.emoji = d.dict.estado === 'agua_en_camino' ? '🌊' : d.dict.estado === 'dividido' ? '❔' : '⚠️';
+    info.emoji = d.dict.estado === 'agua_en_camino' ? '🌊'
+      : d.dict.estado === 'dividido' ? '❔'
+        : d.dict.estado === 'parcial' ? 'ℹ️' : '⚠️';
     info.line = d.dict.texto;
     info.action = '';
   }
