@@ -25,8 +25,11 @@ test('un código vencido no sirve', async () => {
 test('código alterado o firma de otro secreto se rechaza', async () => {
   const ahora = Date.now();
   const c = await crearCodigo(SECRET, 60, ahora);
-  const cambiado = c.code.replace(/([0-9A-Z])$/, m => (m === 'A' ? 'B' : 'A'));
-  assert.equal((await verificarCodigo(SECRET, c.code.slice(0, -1) + '0', ahora)).ok, false);
+  const partes = c.code.split('-');
+  const firmaAlterada = (partes[2][0] === '0' ? '1' : '0') + partes[2].slice(1);
+  const cambiado = partes[0] + '-' + partes[1] + '-' + firmaAlterada;
+  const cargaAlterada = 'ASN-' + partes[1] + '1-' + partes[2];
+  assert.equal((await verificarCodigo(SECRET, cargaAlterada, ahora)).ok, false);
   assert.equal((await verificarCodigo('otro-secreto', c.code, ahora)).ok, false);
   assert.equal((await verificarCodigo(SECRET, 'ASN-MAL-0000000000', ahora)).ok, false);
   assert.equal((await verificarCodigo(SECRET, '', ahora)).ok, false);

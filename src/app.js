@@ -23,7 +23,7 @@ const CBA = { lat: -31.42, lon: -64.18 };
 const PLAN = { gratis: 2, pro: 5, precio: 20000, dias: 60 };
 /* Se compara con /version.json. Si no coincide, se limpia caché/SW y se
    recarga: así una PWA vieja no queda pegada a una versión anterior. */
-const APP_VERSION = '122';
+const APP_VERSION = '123';
 
 /* Escala de 5 colores (base Météo-France + nivel excepcional morado) */
 const LEVELS = [
@@ -1200,16 +1200,38 @@ async function refresh() {
   try {
   loadNowcast();
   pingStats();
-  /* Fase 1: solo clima y ensemble. Antes la tarjeta esperaba a que contestaran
-     ríos, cuenca y sismos (hasta 9 s) y parecía que la app no cargaba. */
-  const base = await Promise.allSettled(S.places.map(p =>
-    Promise.allSettled([fetchPlace(p), fetchEnsemble(p), fetchMetno(p)])
-  ));
+  /* Carga progresiva real: cada lugar se pinta apenas llega su pronóstico, y
+     cada fuente auxiliar (radar, río, cuenca, sismo…) completa la tarjeta
+     cuando termina. Ninguna espera a las demás. */
+  let _pt = null;
+  const paintSoon = () => {
+    if (_pt) return;
+    _pt = setTimeout(() => {
+      _pt = null;
+      if (!document.hidden && (S.view === 'home' || S.view === 'settings')) {
+        try { paint(); } catch (e) { console.error('ASN paint prog', e); }
+      }
+    }, 55);
+  };
 
-  S.places.forEach((p, i) => {
+  const aplicarAux = (p, agg, fn, revisarClima) => {
+    const cur = S.data[p.id];
+    if (!cur || cur !== agg) return;
     try {
-      const pack = base[i] && base[i].status === 'fulfilled' ? base[i].value : null;
-      const val = k => pack && pack[k] && pack[k].status === 'fulfilled' ? pack[k].value : null;
+      fn(cur);
+      applyLearning(p, cur);
+      if (revisarClima) checkAlert(p, cur);
+      checkExtraAlerts(p, cur);
+      save();
+      paintSoon();
+    } catch (e) { console.error('ASN aux', p && p.id, e); }
+  };
+
+  const runPlace = async (p) => {
+    try {
+      const pack = await Promise.allSettled([fetchPlace(p), fetchEnsemble(p), fetchMetno(p)]);
+      if (!S.places.some(x => x.id === p.id)) return;
+      const val = k => pack[k] && pack[k].status === 'fulfilled' ? pack[k].value : null;
       const det = val(0), ensRaw = val(1), met = val(2);
       const ens = ensRaw ? ensembleRisk(ensRaw) : null;
       let agg = null;
@@ -1232,6 +1254,7 @@ async function refresh() {
       }
       if (!agg) {
         S.data[p.id] = Object.assign(S.data[p.id] || {}, { error: true });
+        paintSoon();
         return;
       }
       applyLearning(p, agg);
@@ -1239,44 +1262,53 @@ async function refresh() {
       agg.levelEfectivo = effectiveLevel(agg);
       ok++;
       trackAlert(p, agg);
-      checkAlert(p, agg);
+      /* si el pronóstico ya marca alerta se avisa; si está seco, esperamos al
+         radar para no contar dos veces una lectura baja en la misma vuelta */
+      if (agg.level >= 1) checkAlert(p, agg);
+      save();
+      paintSoon();
 
-      /* Fase 2: fuentes lentas (sol, río, cuenca, Brasil, dictamen, sismo).
-         Cada lugar se actualiza solo cuando termina la suya; nunca bloquea
-         la primera pintura ni el resto de los lugares. */
-      Promise.allSettled([fetchSun(p), fetchHydro(p), fetchCuenca(p), fetchBrasil(p), fetchDictamen(p), fetchSismos(p), radarCheck(p)])
-        .then(res => {
-          const cur = S.data[p.id];
-          if (!cur || cur !== agg) return;
-          const v = k => res[k] && res[k].status === 'fulfilled' ? res[k].value : null;
-          const sun = v(0), hyd = v(1), cue = v(2), bra = v(3), dic = v(4), sis = v(5);
-          cur.radar = v(6);
-          cur.radarPending = false;
-          cur.hydroPending = false;
-          cur.levelEfectivo = effectiveLevel(cur);
-          if (sun && sun.sunrise) cur.sunrise = sun.sunrise;
-          if (sun && sun.sunset) cur.sunset = sun.sunset;
-          /* si el río no se pudo leer, se dice: nunca se muestra "tranquilo" sin dato */
-          cur.hydroErr = !!(hyd && hyd.error);
-          cur.hydro = hyd && !hyd.error ? hyd : null;
-          cur.cuenca = cue && cue.ok ? cue : null;
-          cur.dict = dic && dic.ok ? dic : null;
-          cur.brasil = bra && bra.ok ? bra : null;
-          cur.quake = sis && sis.ok ? sis : null;
-          applyLearning(p, cur);
-          checkAlert(p, cur);
-          checkExtraAlerts(p, cur);
-          save();
-          if (!document.hidden && (S.view === 'home' || S.view === 'settings')) {
-            try { paint(); } catch (e3) { console.error('ASN paint aux', e3); }
+      /* Fase 2: cada fuente actualiza por separado y pinta al llegar. */
+      const id = p.id;
+      const busyElsewhere = () => !S.data[id] || S.data[id] !== agg;
+      const encolar = (promesa, fn, clima) => {
+        Promise.resolve(promesa).then(v => {
+          if (busyElsewhere()) return;
+          aplicarAux(p, agg, cur => fn(cur, v), !!clima);
+        }).catch(e => {
+          console.error('ASN aux', id, e);
+          if (clima && !busyElsewhere()) {
+            aplicarAux(p, agg, cur => { cur.radarPending = false; cur.radar = cur.radar || 'unknown'; }, true);
           }
-        })
-        .catch(e2 => console.error('ASN aux', p && p.id, e2));
+        });
+      };
+
+      encolar(fetchSun(p).catch(() => null), (cur, v) => {
+        if (v && v.sunrise) cur.sunrise = v.sunrise;
+        if (v && v.sunset) cur.sunset = v.sunset;
+      });
+      encolar(fetchHydro(p).catch(() => ({ error: true })), (cur, v) => {
+        cur.hydroPending = false;
+        cur.hydroErr = !!(v && v.error);
+        cur.hydro = v && !v.error ? v : null;
+      });
+      encolar(fetchCuenca(p).catch(() => null), (cur, v) => { cur.cuenca = v && v.ok ? v : null; });
+      encolar(fetchBrasil(p).catch(() => null), (cur, v) => { cur.brasil = v && v.ok ? v : null; });
+      encolar(fetchDictamen(p).catch(() => null), (cur, v) => { cur.dict = v && v.ok ? v : null; });
+      encolar(fetchSismos(p).catch(() => null), (cur, v) => { cur.quake = v && v.ok ? v : null; });
+      encolar(radarCheck(p), (cur, v) => {
+        cur.radar = v || 'unknown';
+        cur.radarPending = false;
+        cur.levelEfectivo = effectiveLevel(cur);
+      }, true);
     } catch (e) {
       console.error('ASN lugar', p && p.id, e);
       S.data[p.id] = Object.assign(S.data[p.id] || {}, { error: true });
+      paintSoon();
     }
-  });
+  };
+
+  await Promise.allSettled(S.places.map(p => runPlace(p)));
   S.updated = Date.now();
   save();
   paint();
@@ -1623,25 +1655,19 @@ function viewHome() {
   const ordered = [...S.places].sort((a, b) =>
     (rank(b) - rank(a)) ||
     (levelOf(b) - levelOf(a)) || String(a.label || '').localeCompare(String(b.label || '')));
-  const loading = S.busy && !Object.keys(S.data).length;
-  let body;
-  if (loading) {
-    body = '<div class="skel hero-sk"></div><div class="skel hero-sk" style="height:140px"></div>';
-  } else {
-    body = '<div class="rail">' + ordered.map(p => {
-      try { return heroHtml(p); }
-      catch (e) {
-        console.error('ASN tarjeta', p && p.id, e);
-        return `<section class="hero"><div class="main"><div class="emoji">⚠️</div><div>` +
-          `<div class="title">No pudimos dibujar ${esc(p.label || 'este lugar')}</div>` +
-          `<div class="line">El resto de la app sigue funcionando. Probá editar o quitar este lugar en Ajustes.</div>` +
-          `</div></div></section>`;
-      }
-    }).join('') + '</div>' +
-      (ordered.length > 1
-        ? '<div class="raildots">' + ordered.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('') + '</div>'
-        : '');
-  }
+  const body = '<div class="rail">' + ordered.map(p => {
+    try { return heroHtml(p); }
+    catch (e) {
+      console.error('ASN tarjeta', p && p.id, e);
+      return `<section class="hero"><div class="main"><div class="emoji">⚠️</div><div>` +
+        `<div class="title">No pudimos dibujar ${esc(p.label || 'este lugar')}</div>` +
+        `<div class="line">El resto de la app sigue funcionando. Probá editar o quitar este lugar en Ajustes.</div>` +
+        `</div></div></section>`;
+    }
+  }).join('') + '</div>' +
+    (ordered.length > 1
+      ? '<div class="raildots">' + ordered.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('') + '</div>'
+      : '');
   const add = `<button class="ghost" id="addPlace" style="width:100%;margin:6px 0 2px">＋ Agregar otro lugar</button>`;
   const foot = `<div class="foot" style="margin-top:16px">Deslizá las tarjetas para ver cada lugar.</div>`;
 
@@ -1857,10 +1883,12 @@ function trackHtml(p) {
 function heroHtml(p) {
   const d = S.data[p.id];
   if (!d || d.error) {
-    return `<section class="hero lv0" style="opacity:.9">
-      <div class="where"><span><b>${esc(p.label)}</b></span><span>${d && d.error ? 'sin datos' : 'cargando'}</span></div>
-      <div class="main"><div class="emoji">⏳</div><div><div class="title">Un segundo…</div>
-      <div class="line">${d && d.error ? 'No pudimos traer el pronóstico.' : 'Estamos mirando el cielo.'}</div></div></div>
+    return `<section class="hero lv0" style="opacity:.92">
+      <div class="where"><span><b>${esc(p.label)}</b></span><span>${d && d.error ? 'sin datos' : 'monitoreando'}</span></div>
+      <div class="main"><div class="emoji">🛰️</div><div>
+        <div class="title">${d && d.error ? 'Sin datos por ahora' : 'Estamos monitoreando el radar…'}</div>
+        <div class="line">${d && d.error ? 'No pudimos traer el pronóstico. Lo reintentamos en la próxima actualización.' : 'Consultando pronóstico, lluvia actual y ríos de la cuenca. El contenido aparece a medida que llega.'}</div>
+      </div></div>
     </section>`;
   }
   const hyLvl = (d.hydro && d.hydro.level) || 0;
@@ -1874,10 +1902,10 @@ function heroHtml(p) {
   /* mientras el radar no contestó, no se afirma calma: el modelo puede no ver
      una lluvia local y la persona la está viendo por la ventana */
   if (weatherPrimary && !hyLvl && d.radarPending && !d.radar && !(d.level >= 1)) {
-    info.title = 'Consultando si llueve ahora…';
+    info.title = 'Estamos monitoreando el radar…';
     info.emoji = '🛰️';
-    info.line = 'Revisando el radar de tu zona en este momento.';
-    info.action = 'En unos segundos te confirmamos.';
+    info.line = 'Consultando si está lloviendo ahora en tu zona.';
+    info.action = '';
   }
   /* si está lloviendo ahora, la tarjeta lo dice: no se muestra calma mientras cae agua.
      El modelo puede fallar con lluvia muy local, por eso también manda el radar. */

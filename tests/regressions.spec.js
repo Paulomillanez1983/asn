@@ -264,3 +264,24 @@ test('el radar con lluvia sostiene el nivel 1 aunque el modelo diga seco', async
   expect(out.estado).toBe(1);
   expect(out.title).toContain('Alerta amarilla');
 });
+
+test('mientras carga muestra "Estamos monitoreando el radar…" y no espera a todo', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('asn.v1', JSON.stringify({
+      places: [{ id: 'p1', label: 'Casa', addr: 'Córdoba', kind: 'casa', lat: -31.4, lon: -64.2 }],
+      feedback: [], last: {}, learn: {}, track: {}, aseen: {}, plan: {}, voice: true, sound: true
+    }));
+  });
+  await page.route('**/*', async route => {
+    const u = route.request().url();
+    const path = new URL(u).pathname;
+    if (path === '/api/wx') {
+      await new Promise(r => setTimeout(r, 1500));
+      return route.abort();
+    }
+    return abortExternal(route);
+  });
+  await page.goto('/');
+  await expect(page.locator('.hero .title').first()).toContainText('Estamos monitoreando el radar', { timeout: 900 });
+  await expect(page.locator('.hero .line').first()).toContainText('El contenido aparece a medida que llega');
+});
