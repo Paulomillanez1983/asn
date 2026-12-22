@@ -10,6 +10,7 @@ import { NIVEL_CUENCA } from './nivel-datos.js';
 import { etaForPlace } from './storm-eta.js';
 import { calcularCuenca, calcularCanal } from './hidro-calculo.js';
 import { leerSismos, resumenSismos } from './sismos.js';
+import { crearCodigo, verificarCodigo } from './licencias.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -401,6 +402,7 @@ async function api(req, env, url) {
     '/api/crecida': [120, 'crecida'],
     '/api/cuencas': [60, 'cuencas'],
     '/api/sismos': [120, 'sismos'],
+    '/api/licencia': [30, 'licencia'],
     '/api/dictamen': [60, 'dictamen'],
     '/api/rivers': [30, 'rivers'],
     '/api/subscribe': [20, 'sub'],
@@ -690,6 +692,27 @@ async function api(req, env, url) {
 
   /* Cálculo de llegada de crecida para la cuenca que contiene el punto.
      Parámetros: p24 (mm/24 h), api5 (mm/5 días), hidrograma=1. */
+  if (url.pathname === '/api/licencia' && req.method === 'POST') {
+    const body = await req.json().catch(() => null);
+    const v = await verificarCodigo(env.LICENSE_SECRET, body && body.code);
+    if (!v.ok) return json({ ok: false, error: v.error }, 400);
+    return json({
+      ok: true,
+      hasta: new Date(v.hasta * 1000).toISOString(),
+      diasRestantes: Math.max(0, Math.ceil((v.hasta * 1000 - Date.now()) / 86400000))
+    });
+  }
+
+  /* Generar códigos: solo el dueño con X-Owner-Key. No se expone en la app. */
+  if (url.pathname === '/api/licencia/generar' && req.method === 'POST') {
+    const k = req.headers.get('x-owner-key') || '';
+    if (!env.OWNER_KEY || k !== env.OWNER_KEY) return json({ ok: false, error: 'no autorizado' }, 401);
+    const body = await req.json().catch(() => null);
+    const dias = Math.max(1, Math.min(365, Number(body && body.dias) || 60));
+    const c = await crearCodigo(env.LICENSE_SECRET, dias);
+    return json({ ok: true, code: c.code, hasta: new Date(c.hasta * 1000).toISOString(), dias });
+  }
+
   if (url.pathname === '/api/crecida' && req.method === 'GET') {
     const lat = Number(url.searchParams.get('lat'));
     const lon = Number(url.searchParams.get('lon'));
@@ -2148,6 +2171,11 @@ async function cuencaFor(env, lat, lon) {
         ' sobre ' + String(nd.area_km2).replace('.', ',') + ' km² · SCS-CN + Manning'
     };
     if (calc) {
+      /* cadena de llegada: a qué río, localidad, barrio, arroyo o canal
+         llega el pico y en cuántas horas desde que cayó la lluvia */
+      detalle.pasos = (calc.puntos || []).map(pt => ({
+        n: pt.name, t: pt.tipo, km: pt.km, h: pt.llegada_pico_h
+      }));
       detalle.hidrologia = {
         cn_ajustado: calc.suelo.cn_ajustado,
         precipitacion_efectiva_mm: calc.escorrentia.precipitacion_efectiva_mm,

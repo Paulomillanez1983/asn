@@ -128,3 +128,67 @@ test('una consulta colgada no deja la app trabada en "actualizando"', async ({ p
   expect(st.busy).toBe(false);
   expect(st.updated).toBeGreaterThan(0);
 });
+
+test('si el radar ve lluvia, la tarjeta dice que está lloviendo', async ({ page }) => {
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+  await page.evaluate(() => {
+    S.data.t1.wx = { current: { precipitation: 0, weather_code: 1, wind_gusts_10m: 12, temperature_2m: 20 }, hourly: { precipitation: [0] } };
+    S.data.t1.radar = 'rain';
+    paint();
+  });
+  await expect(page.locator('.hero .title')).toContainText('Está lloviendo');
+  await expect(page.locator('.hero')).toHaveClass(/lv1/);
+  await expect(page.locator('.chip3h')).toContainText('Lluvia ahora');
+  await expect(page.locator('.hero')).not.toContainText('Todo tranquilo');
+});
+
+test('si el modelo informa precipitación actual, la tarjeta lo muestra', async ({ page }) => {
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+  await page.evaluate(() => {
+    S.data.t1.wx = { current: { precipitation: 0.6, weather_code: 1, wind_gusts_10m: 12, temperature_2m: 20 }, hourly: { precipitation: [0.4] } };
+    S.data.t1.radar = 'unknown';
+    paint();
+  });
+  await expect(page.locator('.hero .title')).toContainText('Está lloviendo');
+  await expect(page.locator('.hero .line')).toContainText('0.6 mm/h');
+});
+
+test('plan gratuito: máximo 2 lugares; con código Colaborador se habilitan 5', async ({ page }) => {
+  let activo = false;
+  await page.route('**/*', route => {
+    const u = route.request().url();
+    const path = new URL(u).pathname;
+    if (path === '/api/licencia') {
+      activo = true;
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ ok: true, hasta: new Date(Date.now() + 60 * 86400000).toISOString(), diasRestantes: 60 })
+      });
+    }
+    return abortExternal(route);
+  });
+  await page.goto('/');
+  await seed(page, 0);
+
+  await page.evaluate(() => {
+    S.places.push({ id: 't2', label: 'Trabajo', addr: 'Córdoba', kind: 'trabajo', lat: -31.4, lon: -64.2 });
+    S.view = 'settings'; save(); paint();
+  });
+  await expect(page.locator('.sec').first()).toContainText('2/2');
+
+  await page.click('#addPlace');
+  await expect(page.locator('#planCode')).toBeVisible();
+  expect(await page.evaluate(() => S.places.length)).toBe(2);
+
+  await page.fill('#planCode', 'ASN-TEST-CODE');
+  await page.click('#activatePlan');
+  await expect.poll(() => page.evaluate(() => S.plan.hasta)).toBeGreaterThan(Date.now());
+  expect(await page.evaluate(() => maxPlaces())).toBe(5);
+
+  await page.click('#addPlace');
+  expect(await page.evaluate(() => S.view)).toBe('add');
+});

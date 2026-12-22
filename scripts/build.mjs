@@ -17,7 +17,8 @@ const RESERVED = [
   'paintNowcast',
   /* alertas múltiples: las pruebas siembran/consultan la pila */
   'placeAlerts', 'alertsStackHtml', 'checkExtraAlerts', 'weatherInfo', 'floodInfo',
-  'quakeInfo', 'stormAlert', 'otherAlertsBanner', 'fetchSismos'
+  'quakeInfo', 'stormAlert', 'otherAlertsBanner', 'fetchSismos',
+  'maxPlaces', 'planActivo', 'activatePlan', 'radarCheck'
 ];
 
 const FILES = [

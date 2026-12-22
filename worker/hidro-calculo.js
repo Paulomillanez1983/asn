@@ -369,6 +369,7 @@ export function calcularCuenca(cuenca, opts = {}) {
     const celer = celeridad > 0 ? (frac * L * 1000) / (celeridad * 3600) : null;
     return {
       name: pt.name,
+      tipo: pt.tipo || 'localidad',
       km: pt.km,
       lat: pt.lat,
       lon: pt.lon,
@@ -443,6 +444,7 @@ export function calcularCanal(canal, opts = {}) {
     const frac = clamp((pt.km || 0) / L, 0, 1);
     return {
       name: pt.name,
+      tipo: pt.tipo || 'localidad',
       km: pt.km,
       lat: pt.lat,
       lon: pt.lon,

@@ -17,6 +17,10 @@ const KEY = 'asn.v1';
 const LEGACY = ['paraguas.v1', 'alerta-meteo.v2'];
 const INTRO_KEY = 'asn.intro';
 const CBA = { lat: -31.42, lon: -64.18 };
+/* Gratis: tu ubicación en tiempo real + 1 lugar más = 2 lugares.
+   Colaborador: $20.000 por 60 días → hasta 5 lugares. Las alertas son
+   iguales para todos: el plan solo cambia cuántos lugares se pueden cuidar. */
+const PLAN = { gratis: 2, pro: 5, precio: 20000, dias: 60 };
 
 /* Escala de 5 colores (base Météo-France + nivel excepcional morado) */
 const LEVELS = [
@@ -34,6 +38,7 @@ const S = {
   askPlace: null, radarResult: null, learn: {}, track: {}, pushActive: false, ownerTech: false, healthBad: 0, myStars: 0, ownerKey: '', metricsPub: null, metricsOwner: null, deviceId: '', ownerOk: false, ownerForm: false,
   voice: true, sound: true, addKind: 'casa', editId: null, editKind: 'casa', rivers: {},
   aseen: {},
+  plan: { code: '', hasta: 0 },
   geoAsked: false, travel: null, travelSkip: {}
 };
 
@@ -59,6 +64,7 @@ function load() {
       lon: Number(p.lon)
     };
     if (typeof p.hydro === 'boolean') out.hydro = p.hydro;
+    if (p.live === true) out.live = true;
     return out;
   }).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
   S.feedback = Array.isArray(raw.feedback) ? raw.feedback : [];
@@ -75,14 +81,27 @@ function load() {
   if (raw.sound === false) S.sound = false;
   S.geoAsked = raw.geoAsked === true;
   S.travelSkip = (raw.travelSkip && typeof raw.travelSkip === 'object') ? raw.travelSkip : {};
+  S.plan = {
+    code: raw.plan && typeof raw.plan.code === 'string' ? raw.plan.code : '',
+    hasta: raw.plan ? (Number(raw.plan.hasta) || 0) : 0
+  };
 }
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify({
-      places: S.places, last: S.last, feedback: S.feedback, learn: S.learn, track: S.track, aseen: S.aseen, ownerTech: S.ownerTech, myStars: S.myStars, ownerKey: S.ownerKey, deviceId: S.deviceId, ownerOk: S.ownerOk,
+      places: S.places, last: S.last, feedback: S.feedback, learn: S.learn, track: S.track, aseen: S.aseen, plan: S.plan, ownerTech: S.ownerTech, myStars: S.myStars, ownerKey: S.ownerKey, deviceId: S.deviceId, ownerOk: S.ownerOk,
       voice: S.voice, sound: S.sound, geoAsked: S.geoAsked, travelSkip: S.travelSkip
     }));
   } catch (e) { }
+}
+
+function planActivo() { return !!(S.plan && S.plan.hasta > Date.now()); }
+function maxPlaces() { return planActivo() ? PLAN.pro : PLAN.gratis; }
+function planHastaTexto() {
+  if (!planActivo()) return '';
+  try {
+    return new Date(S.plan.hasta).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+  } catch (e) { return ''; }
 }
 
 /* ===================== Utilidades ===================== */
@@ -1180,6 +1199,7 @@ async function refresh() {
         agg.met = met;
         agg.hydroErr = false;
         agg.hydroPending = true;
+        agg.radarPending = true;
         agg.hydro = null; agg.cuenca = null; agg.dict = null; agg.brasil = null; agg.quake = null;
       } else if (met) {
         agg = aggFromMet(met);
@@ -1197,12 +1217,14 @@ async function refresh() {
       /* Fase 2: fuentes lentas (sol, río, cuenca, Brasil, dictamen, sismo).
          Cada lugar se actualiza solo cuando termina la suya; nunca bloquea
          la primera pintura ni el resto de los lugares. */
-      Promise.allSettled([fetchSun(p), fetchHydro(p), fetchCuenca(p), fetchBrasil(p), fetchDictamen(p), fetchSismos(p)])
+      Promise.allSettled([fetchSun(p), fetchHydro(p), fetchCuenca(p), fetchBrasil(p), fetchDictamen(p), fetchSismos(p), radarCheck(p)])
         .then(res => {
           const cur = S.data[p.id];
           if (!cur || cur !== agg) return;
           const v = k => res[k] && res[k].status === 'fulfilled' ? res[k].value : null;
           const sun = v(0), hyd = v(1), cue = v(2), bra = v(3), dic = v(4), sis = v(5);
+          cur.radar = v(6);
+          cur.radarPending = false;
           cur.hydroPending = false;
           if (sun && sun.sunrise) cur.sunrise = sun.sunrise;
           if (sun && sun.sunset) cur.sunset = sun.sunset;
@@ -1638,6 +1660,10 @@ function detalleHtml(d) {
         ' · velocidad ' + f1(t.hidrologia.velocidad_ms) + ' m/s' +
         ' · celeridad ' + f1(t.hidrologia.celeridad_ms) + ' m/s.<br>'
       : '') +
+    (t.pasos && t.pasos.length
+      ? '<div style="margin-top:5px"><b>Dónde llega el agua:</b> ' +
+        t.pasos.map(x => esc(x.n) + ' (' + esc(x.t) + ') ' + f1(x.h) + ' h').join(' → ') + '</div>'
+      : '') +
     '<span style="opacity:.72">' + a.dias_registro + ' días de registro medido. ' + a.nota + '</span>' +
     '</div></details>';
 }
@@ -1770,21 +1796,39 @@ function heroHtml(p) {
   /* con río cerca y sin medición no se puede decir "todo" tranquilo */
   if (weatherPrimary && !hyLvl && !d.sinDato && d.hydro && !d.hydro.now) info.title = 'Clima tranquilo';
 
-  /* si está lloviendo ahora, la tarjeta lo dice: no se muestra calma mientras cae agua */
-  if (weatherPrimary && !hyLvl && d.wx && d.wx.current) {
-    const pr = Number(d.wx.current.precipitation || 0);
-    const gf = Number(d.wx.current.wind_gusts_10m || 0);
-    const wc = Number(d.wx.current.weather_code || 0);
-    const llueve = pr >= 0.2 || (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) || wc >= 95;
+  /* mientras el radar no contestó, no se afirma calma: el modelo puede no ver
+     una lluvia local y la persona la está viendo por la ventana */
+  if (weatherPrimary && !hyLvl && d.radarPending && !d.radar && !(d.level >= 1)) {
+    info.title = 'Consultando si llueve ahora…';
+    info.emoji = '🛰️';
+    info.line = 'Revisando el radar de tu zona en este momento.';
+    info.action = 'En unos segundos te confirmamos.';
+  }
+  /* si está lloviendo ahora, la tarjeta lo dice: no se muestra calma mientras cae agua.
+     El modelo puede fallar con lluvia muy local, por eso también manda el radar. */
+  if (weatherPrimary && !hyLvl && ((d.wx && d.wx.current) || d.radar)) {
+    const pr = Number((d.wx && d.wx.current && d.wx.current.precipitation) || 0);
+    const pNow = Number((d.wx && d.wx.hourly && d.wx.hourly.precipitation && d.wx.hourly.precipitation[0]) || 0);
+    const gf = Number((d.wx && d.wx.current && d.wx.current.wind_gusts_10m) || 0);
+    const wc = Number((d.wx && d.wx.current && d.wx.current.weather_code) || 0);
+    const radarRain = d.radar === 'rain';
+    const prMax = Math.max(pr, pNow);
+    const llueve = prMax >= 0.2 || (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) || wc >= 95 || radarRain;
     if (llueve) {
-      info.title = pr >= 4 || wc === 65 || wc === 82 ? 'Lluvia fuerte'
+      info.title = prMax >= 4 || wc === 65 || wc === 82 ? 'Lluvia fuerte'
         : wc >= 95 ? 'Tormenta ahora'
-          : pr >= 0.2 || (wc >= 61 && wc <= 64) || wc === 81 ? 'Está lloviendo' : 'Llovizna';
+          : prMax >= 0.2 || (wc >= 61 && wc <= 64) || wc === 81 ? 'Está lloviendo'
+            : radarRain ? 'Está lloviendo' : 'Llovizna';
       info.emoji = '🌧️';
-      info.line = pr >= 0.2
-        ? 'Ahora mismo en tu zona caen ' + pr.toFixed(1) + ' mm/h.'
-        : 'Está lloviendo en tu zona ahora mismo.';
+      info.line = prMax >= 0.2
+        ? 'Ahora mismo en tu zona caen ' + prMax.toFixed(1) + ' mm/h.'
+        : radarRain
+          ? 'El radar ve lluvia sobre tu zona ahora mismo.'
+          : 'Está lloviendo en tu zona ahora mismo.';
       info.action = 'Si tenés que salir, llevá paraguas y evitá calles anegadas.';
+      info.cls = 'lv1';
+      info.pill = '🟡 Lluvia ahora';
+      info.rainNow = true;
     } else if (gf >= 45) {
       info.title = 'Viento fuerte';
       info.emoji = '💨';
@@ -1795,7 +1839,7 @@ function heroHtml(p) {
 
   /* Dictamen del motor: si las fuentes coinciden, manda sobre el pronóstico
      de la ciudad. Nunca sobre una alerta de río ya declarada. */
-  if (weatherPrimary && !hyLvl && d.dict && (d.dict.estado === 'agua_en_camino' || d.dict.estado === 'atencion' || d.dict.estado === 'dividido')) {
+  if (weatherPrimary && !hyLvl && !info.rainNow && d.dict && (d.dict.estado === 'agua_en_camino' || d.dict.estado === 'atencion' || d.dict.estado === 'dividido')) {
     info.title = d.dict.titulo;
     info.emoji = d.dict.estado === 'agua_en_camino' ? '🌊' : d.dict.estado === 'dividido' ? '❔' : '⚠️';
     info.line = d.dict.texto;
@@ -1806,7 +1850,7 @@ function heroHtml(p) {
 
   /* Lluvia medida sobre la cuenca. Es medición, no pronóstico: pesa más que
      el pronóstico de la ciudad. Si la red no alcanza, se dice. */
-  if (weatherPrimary && !hyLvl && d.cuenca) {
+  if (weatherPrimary && !hyLvl && !info.rainNow && d.cuenca) {
     const cu = d.cuenca;
     const red = cu.red || {};
     if (cu.altura && (cu.lluvia?.mm24h ?? 0) >= 5) {
@@ -1842,7 +1886,7 @@ function heroHtml(p) {
       info.action = 'Si tenés que salir, llevá paraguas y evitá calles anegadas.';
     }
   }
-  const effLvl = Math.max(d.level, hyLvl, qLvl);   // crecida, sismo y clima son alertas
+  const effLvl = Math.max(d.level, hyLvl, qLvl, info.rainNow ? 1 : 0);   // crecida, sismo, clima y lluvia ahora son alertas
   const pill = info.pill;
   const ev = eventText(d);
   const k = kindOf(p);
@@ -2498,10 +2542,11 @@ function learnHtml() {
 function viewSettings() {
   const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
   const rows = S.places.map(p => `<div class="row">
-      <div class="grow"><b>${kindOf(p).emoji} ${esc(p.label)}</b><small>${esc(p.addr || (p.lat.toFixed(3) + ', ' + p.lon.toFixed(3)))}</small></div>
+      <div class="grow"><b>${kindOf(p).emoji} ${esc(p.label)}${p.live ? ' <span style="color:#34d399;font-size:11px">· en vivo</span>' : ''}</b><small>${esc(p.addr || (p.lat.toFixed(3) + ', ' + p.lon.toFixed(3)))}</small></div>
       <button class="ghost" data-edit="${p.id}" style="padding:8px 12px;font-size:13px">Editar</button>
       <button class="del" data-del="${p.id}">Quitar</button>
     </div>`).join('') || `<p class="hint">Todavía no agregaste lugares.</p>`;
+  const pro = planActivo();
 
   const done = S.feedback.filter(f => f.a && f.pred);
   const tot = {};
@@ -2519,9 +2564,28 @@ function viewSettings() {
   }).join('');
 
   return `
-  <div class="sec">Tus lugares</div>
+  <div class="sec">Tus lugares (${S.places.length}/${pro ? PLAN.pro : PLAN.gratis})</div>
   <div class="card list">${rows}</div>
   <button id="addPlace" class="ghost" style="width:100%">＋ Agregar otro lugar</button>
+
+  <div class="sec">Plan</div>
+  <div class="card">
+    <div class="row" style="padding:0">
+      <div class="grow"><b>${pro ? '🤝 Colaborador activo' : 'Plan gratuito'}</b>
+        <small>${pro
+      ? 'Hasta ' + PLAN.pro + ' lugares · vence el ' + planHastaTexto()
+      : 'Tu ubicación en tiempo real + 1 lugar más'}</small></div>
+      <span style="color:${pro ? '#34d399' : '#9fb2d1'};font-size:13px">${pro ? '✓' : S.places.length + '/' + PLAN.gratis}</span>
+    </div>
+    <p class="hint" style="margin-top:8px">${pro
+      ? 'Gracias por colaborar. Podés renovar con otro código cuando quieras.'
+      : 'Con una transferencia de $20.000 accedés a hasta ' + PLAN.pro + ' lugares por ' + PLAN.dias + ' días. Las alertas son iguales para todos: el plan solo cambia cuántos lugares podés cuidar.'}</p>
+    <div class="row" style="padding:10px 0 0">
+      <input id="planCode" placeholder="Código de activación" autocomplete="off" style="flex:1;min-width:0;padding:10px;border-radius:10px;border:1px solid #2a3a52;background:#0d1726;color:#dbe6f7;font-size:13px;text-transform:uppercase">
+      <button class="ghost" id="activatePlan" style="padding:9px 12px;font-size:13px">Activar</button>
+    </div>
+    <p class="hint" style="margin-top:8px">Transferí a <a href="/apoyar.html#colaborador" style="color:#7cc4ff">Mercado Pago</a> y pedí tu código por correo con el comprobante. El código es personal y dura ${PLAN.dias} días.</p>
+  </div>
 
   <div class="sec">App</div>
   <div class="card list">
@@ -2833,15 +2897,24 @@ function saveGif() {
 }
 
 function addPlace(r) {
-  if (S.places.length >= 6) { toast('Máximo 6 lugares'); return; }
+  if (S.places.length >= maxPlaces()) {
+    const pro = planActivo();
+    toast(pro
+      ? 'Tu plan permite hasta ' + PLAN.pro + ' lugares'
+      : 'Plan gratuito: tu ubicación en tiempo real + 1 lugar. Activá Colaborador para hasta ' + PLAN.pro + ' lugares.');
+    S.view = 'settings'; paint();
+    return;
+  }
   const dup = S.places.find(x => Math.abs(x.lat - r.lat) < 0.005 && Math.abs(x.lon - r.lon) < 0.005);
   if (dup) { toast('Ese lugar ya está en la lista'); return; }
   const k = KINDS.find(x => x.id === S.addKind) || KINDS[0];
-  S.places.push({
-    id: uid(), label: k.label, kind: k.id,
+  const place = {
+    id: uid(), label: r.live ? 'Mi ubicación' : k.label, kind: k.id,
     addr: r.addr || [r.label, r.sub].filter(Boolean).join(', ') || r.name || '',
     lat: +r.lat, lon: +r.lon
-  });
+  };
+  if (r.live) place.live = true;
+  S.places.push(place);
   S.results = []; S.query = ''; S.view = 'home';
   save(); paint(); refresh();
   syncPush();
@@ -2886,14 +2959,59 @@ function saveEdit() {
   toast('Lugar actualizado');
 }
 
+async function activatePlan() {
+  const inp = document.getElementById('planCode');
+  const code = ((inp && inp.value) || '').trim().toUpperCase();
+  if (!code) { toast('Escribí el código de activación'); return; }
+  try {
+    const r = await fetchT('/api/licencia', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code })
+    }, 9000);
+    const j = await r.json().catch(() => ({}));
+    if (j && j.ok) {
+      S.plan = { code, hasta: Date.parse(j.hasta) || 0 };
+      save(); paint();
+      toast('Plan Colaborador activo hasta ' + planHastaTexto());
+    } else {
+      toast((j && j.error) || 'Código inválido');
+    }
+  } catch (e) {
+    toast('No pudimos validar el código. Probá de nuevo.');
+  }
+}
+
 function useGPS() {
   if (!navigator.geolocation) { toast('Este navegador no da la ubicación'); return; }
   toast('Buscando tu ubicación…');
   navigator.geolocation.getCurrentPosition(
-    pos => addPlace({ label: 'Mi ubicación', lat: +pos.coords.latitude.toFixed(4), lon: +pos.coords.longitude.toFixed(4) }),
+    pos => {
+      const lat = +pos.coords.latitude.toFixed(4), lon = +pos.coords.longitude.toFixed(4);
+      const live = S.places.find(p => p.live);
+      if (live) {
+        live.lat = lat; live.lon = lon;
+        save(); paint(); refresh();
+        toast('Ubicación en tiempo real actualizada');
+        return;
+      }
+      addPlace({ label: 'Mi ubicación', live: true, lat, lon });
+    },
     () => toast('No pudimos obtener la ubicación'),
     { enableHighAccuracy: true, timeout: 12000 }
   );
+}
+
+/* La ubicación "en tiempo real" se refresca sola mientras la app está
+   abierta. Si te movés más de 250 m, se actualiza el lugar y el pronóstico. */
+async function refreshLivePlace() {
+  const live = S.places.find(p => p.live);
+  if (!live || document.hidden) return;
+  const pos = await getPosition();
+  if (!pos) return;
+  const lat = +pos.lat.toFixed(4), lon = +pos.lon.toFixed(4);
+  if (haversineKm(live.lat, live.lon, lat, lon) < 0.25) return;
+  live.lat = lat; live.lon = lon;
+  save(); paint();
+  refresh();
 }
 
 /* ===================== Pregunta en pantalla + radar ===================== */
@@ -3141,7 +3259,12 @@ async function radarCheck(p) {
     const url = meta.host + frame.path + '/256/' + z + '/' + x + '/' + y + '/2/1_1.png';
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+    await new Promise((res, rej) => {
+      const to = setTimeout(() => { img.onload = null; img.onerror = null; rej(new Error('timeout')); }, 7000);
+      img.onload = () => { clearTimeout(to); res(); };
+      img.onerror = () => { clearTimeout(to); rej(new Error('img')); };
+      img.src = url;
+    });
     const cv = document.createElement('canvas');
     cv.width = 256; cv.height = 256;
     const ctx = cv.getContext('2d', { willReadFrequently: true });
@@ -3407,6 +3530,7 @@ document.addEventListener('click', ev => {
     return;
   }
 
+  if (t.id === 'activatePlan') { activatePlan(); return; }
   if (t.id === 'saveOwner') {
     const inp = document.getElementById('ownerKey');
     S.ownerKey = inp ? inp.value.trim() : '';
@@ -3554,7 +3678,15 @@ document.addEventListener('click', ev => {
     return;
   }
   if (t.id === 'back') { S.view = 'home'; paint(); return; }
-  if (t.id === 'startAdd' || t.id === 'addPlace') { openAdd(); return; }
+  if (t.id === 'startAdd' || t.id === 'addPlace') {
+    if (S.places.length >= maxPlaces()) {
+      toast(planActivo()
+        ? 'Tu plan permite hasta ' + PLAN.pro + ' lugares'
+        : 'Plan gratuito: tu ubicación en tiempo real + 1 lugar. Activá Colaborador para hasta ' + PLAN.pro + ' lugares.');
+      S.view = 'settings'; paint(); return;
+    }
+    openAdd(); return;
+  }
   if (t.id === 'gps') { useGPS(); return; }
   if (t.id === 'enableNotify') { askNotify(); return; }
   if (t.id === 'testPush') { testPush(); return; }
@@ -3658,6 +3790,12 @@ function init() {
     if (!document.hidden && Date.now() - S.updated > 5 * 60000 && S.places.length) refresh();
   });
   setInterval(() => { if (!document.hidden && S.places.length) refresh(); }, 5 * 60000);
+  /* la ubicación en tiempo real se actualiza sola */
+  if (S.places.some(p => p.live)) setTimeout(refreshLivePlace, 5000);
+  setInterval(refreshLivePlace, 3 * 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && S.places.some(p => p.live)) refreshLivePlace();
+  });
 
   /* a los 10 s, invitación a apoyar (nunca si hay alerta) */
   setTimeout(supportInvite, 10000);

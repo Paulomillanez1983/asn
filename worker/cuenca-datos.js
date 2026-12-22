@@ -36,10 +36,21 @@ const CORDOBA = [
     cn: 78,
     section: { b: 18, z: 2, n: 0.032 },
     checkpoints: [
-      { name: 'Dique San Roque', km: 0, lat: -31.38, lon: -64.47 },
-      { name: 'Córdoba capital', km: 55, lat: -31.42, lon: -64.19 },
-      { name: 'Río Primero', km: 130, lat: -31.28, lon: -63.62 },
-      { name: 'Mar Chiquita', km: 200, lat: -30.92, lon: -62.95 }
+      { name: 'Dique San Roque', tipo: 'dique', km: 0, lat: -31.38, lon: -64.47 },
+      { name: 'Villa Carlos Paz', tipo: 'ciudad', km: 8, lat: -31.42, lon: -64.50 },
+      { name: 'Bialet Massé', tipo: 'localidad', km: 18, lat: -31.32, lon: -64.47 },
+      { name: 'Barrio Argüello (Córdoba)', tipo: 'barrio', km: 48, lat: -31.36, lon: -64.26 },
+      { name: 'Córdoba capital', tipo: 'ciudad', km: 55, lat: -31.42, lon: -64.19 },
+      { name: 'Barrio Centro (Córdoba)', tipo: 'barrio', km: 56, lat: -31.42, lon: -64.19 },
+      { name: 'Arroyo La Cañada', tipo: 'arroyo', km: 56.5, lat: -31.42, lon: -64.20 },
+      { name: 'Barrio Güemes (Córdoba)', tipo: 'barrio', km: 57, lat: -31.43, lon: -64.20 },
+      { name: 'Canal Maestro Norte', tipo: 'canal', km: 57.2, lat: -31.41, lon: -64.17 },
+      { name: 'Canal Maestro Sur', tipo: 'canal', km: 58, lat: -31.44, lon: -64.18 },
+      { name: 'Barrio Alberdi (Córdoba)', tipo: 'barrio', km: 59, lat: -31.40, lon: -64.21 },
+      { name: 'Monte Cristo', tipo: 'localidad', km: 90, lat: -31.34, lon: -63.95 },
+      { name: 'Río Primero', tipo: 'ciudad', km: 130, lat: -31.28, lon: -63.62 },
+      { name: 'Santa Rosa de Río Primero', tipo: 'localidad', km: 160, lat: -31.15, lon: -63.40 },
+      { name: 'Mar Chiquita', tipo: 'humedal', km: 200, lat: -30.92, lon: -62.95 }
     ],
     r: [[
       [-31.05, -64.82], [-30.86, -64.58], [-30.78, -63.90], [-30.92, -62.98],
@@ -58,10 +69,16 @@ const CORDOBA = [
     cn: 80,
     section: { b: 22, z: 2, n: 0.035 },
     checkpoints: [
-      { name: 'Embalse Los Molinos', km: 0, lat: -31.82, lon: -64.53 },
-      { name: 'Río Segundo', km: 120, lat: -31.65, lon: -63.91 },
-      { name: 'Arroyito', km: 210, lat: -31.42, lon: -63.05 },
-      { name: 'Mar Chiquita', km: 340, lat: -30.95, lon: -62.85 }
+      { name: 'Embalse Los Molinos', tipo: 'dique', km: 0, lat: -31.82, lon: -64.53 },
+      { name: 'Despeñaderos', tipo: 'localidad', km: 60, lat: -31.78, lon: -64.30 },
+      { name: 'Pilar', tipo: 'localidad', km: 90, lat: -31.68, lon: -63.88 },
+      { name: 'Río Segundo', tipo: 'ciudad', km: 120, lat: -31.65, lon: -63.91 },
+      { name: 'Barrio Norte (Río Segundo)', tipo: 'barrio', km: 121, lat: -31.64, lon: -63.92 },
+      { name: 'Canal Maestro Sur (Río Segundo)', tipo: 'canal', km: 125, lat: -31.66, lon: -63.86 },
+      { name: 'Villa del Rosario', tipo: 'localidad', km: 160, lat: -31.56, lon: -63.53 },
+      { name: 'Arroyito', tipo: 'ciudad', km: 210, lat: -31.42, lon: -63.05 },
+      { name: 'El Tío', tipo: 'localidad', km: 260, lat: -31.30, lon: -62.85 },
+      { name: 'Mar Chiquita', tipo: 'humedal', km: 340, lat: -30.95, lon: -62.85 }
     ],
     r: [[
       [-31.55, -64.92], [-31.58, -64.25], [-31.62, -63.45], [-31.52, -62.78],
@@ -80,10 +97,18 @@ const CORDOBA = [
     cn: 79,
     section: { b: 24, z: 2, n: 0.034 },
     checkpoints: [
-      { name: 'Embalse Río Tercero', km: 0, lat: -32.18, lon: -64.62 },
-      { name: 'Villa María', km: 120, lat: -32.41, lon: -63.24 },
-      { name: 'Bell Ville', km: 190, lat: -32.63, lon: -62.69 },
-      { name: 'Carcarañá (Santa Fe)', km: 337, lat: -32.86, lon: -61.99 }
+      { name: 'Embalse Río Tercero', tipo: 'dique', km: 0, lat: -32.18, lon: -64.62 },
+      { name: 'Río Tercero', tipo: 'ciudad', km: 15, lat: -32.17, lon: -64.11 },
+      { name: 'Tancacha', tipo: 'localidad', km: 40, lat: -32.24, lon: -63.98 },
+      { name: 'Hernando', tipo: 'localidad', km: 70, lat: -32.29, lon: -63.64 },
+      { name: 'Ballesteros', tipo: 'localidad', km: 95, lat: -32.34, lon: -63.40 },
+      { name: 'Villa María', tipo: 'ciudad', km: 120, lat: -32.41, lon: -63.24 },
+      { name: 'Barrio Centro (Villa María)', tipo: 'barrio', km: 121, lat: -32.41, lon: -63.24 },
+      { name: 'Villa Nueva', tipo: 'ciudad', km: 124, lat: -32.43, lon: -63.25 },
+      { name: 'Canal Principal (Sistema Río Tercero)', tipo: 'canal', km: 128, lat: -32.40, lon: -63.18 },
+      { name: 'Bell Ville', tipo: 'ciudad', km: 190, lat: -32.63, lon: -62.69 },
+      { name: 'Marcos Juárez', tipo: 'ciudad', km: 260, lat: -32.70, lon: -62.10 },
+      { name: 'Carcarañá (Santa Fe)', tipo: 'ciudad', km: 337, lat: -32.86, lon: -61.99 }
     ],
     r: [[
       [-32.10, -64.98], [-32.05, -64.38], [-32.10, -63.55], [-32.18, -62.68],
@@ -102,10 +127,15 @@ const CORDOBA = [
     cn: 81,
     section: { b: 20, z: 2, n: 0.035 },
     checkpoints: [
-      { name: 'Altas Cumbres', km: 0, lat: -32.62, lon: -64.92 },
-      { name: 'Río Cuarto', km: 110, lat: -33.13, lon: -64.35 },
-      { name: 'La Carlota', km: 190, lat: -33.42, lon: -63.30 },
-      { name: 'Pergamino (Buenos Aires)', km: 280, lat: -33.89, lon: -60.57 }
+      { name: 'Altas Cumbres', tipo: 'sierra', km: 0, lat: -32.62, lon: -64.92 },
+      { name: 'Las Higueras', tipo: 'localidad', km: 105, lat: -33.09, lon: -64.29 },
+      { name: 'Río Cuarto', tipo: 'ciudad', km: 110, lat: -33.13, lon: -64.35 },
+      { name: 'Barrio Centro (Río Cuarto)', tipo: 'barrio', km: 111, lat: -33.13, lon: -64.35 },
+      { name: 'Arroyo El Pueblo', tipo: 'arroyo', km: 112, lat: -33.12, lon: -64.34 },
+      { name: 'Canal Maestro Sur (Río Cuarto)', tipo: 'canal', km: 115, lat: -33.14, lon: -64.30 },
+      { name: 'La Carlota', tipo: 'ciudad', km: 190, lat: -33.42, lon: -63.30 },
+      { name: 'Canals', tipo: 'localidad', km: 235, lat: -33.56, lon: -62.90 },
+      { name: 'Pergamino (Buenos Aires)', tipo: 'ciudad', km: 280, lat: -33.89, lon: -60.57 }
     ],
     r: [[
       [-32.62, -65.02], [-32.60, -64.40], [-32.74, -63.88], [-33.00, -63.18],
@@ -124,9 +154,12 @@ const CORDOBA = [
     cn: 82,
     section: { b: 26, z: 2, n: 0.036 },
     checkpoints: [
-      { name: 'Sierra de San Luis', km: 0, lat: -33.25, lon: -65.45 },
-      { name: 'Santa Rosa (La Pampa)', km: 220, lat: -36.62, lon: -64.29 },
-      { name: 'Buchardo', km: 330, lat: -34.72, lon: -63.53 }
+      { name: 'Sierra de San Luis', tipo: 'sierra', km: 0, lat: -33.25, lon: -65.45 },
+      { name: 'Villa Mercedes', tipo: 'ciudad', km: 80, lat: -33.68, lon: -65.46 },
+      { name: 'Justo Daract', tipo: 'localidad', km: 130, lat: -33.86, lon: -65.18 },
+      { name: 'Vicuña Mackenna', tipo: 'localidad', km: 190, lat: -33.92, lon: -64.39 },
+      { name: 'Santa Rosa (La Pampa)', tipo: 'ciudad', km: 220, lat: -36.62, lon: -64.29 },
+      { name: 'Buchardo', tipo: 'localidad', km: 330, lat: -34.72, lon: -63.53 }
     ],
     r: [[
       [-33.62, -65.18], [-33.48, -64.58], [-33.66, -64.02], [-34.00, -63.62],
@@ -145,9 +178,12 @@ const CORDOBA = [
     cn: 77,
     section: { b: 14, z: 2, n: 0.033 },
     checkpoints: [
-      { name: 'Sierras de Córdoba', km: 0, lat: -30.55, lon: -64.88 },
-      { name: 'Cruz del Eje', km: 70, lat: -30.73, lon: -64.80 },
-      { name: 'Embalse Cruz del Eje', km: 120, lat: -30.58, lon: -64.65 }
+      { name: 'Sierras de Córdoba', tipo: 'sierra', km: 0, lat: -30.55, lon: -64.88 },
+      { name: 'Villa de Soto', tipo: 'localidad', km: 35, lat: -30.85, lon: -64.99 },
+      { name: 'Cruz del Eje', tipo: 'ciudad', km: 70, lat: -30.73, lon: -64.80 },
+      { name: 'Barrio Centro (Cruz del Eje)', tipo: 'barrio', km: 71, lat: -30.73, lon: -64.80 },
+      { name: 'Canal Cruz del Eje', tipo: 'canal', km: 95, lat: -30.70, lon: -64.72 },
+      { name: 'Embalse Cruz del Eje', tipo: 'dique', km: 120, lat: -30.58, lon: -64.65 }
     ],
     r: [[
       [-30.42, -65.22], [-30.34, -64.62], [-30.54, -64.34], [-30.86, -64.34],
@@ -165,9 +201,11 @@ const CORDOBA = [
     cn: 78,
     section: { b: 16, z: 2, n: 0.034 },
     checkpoints: [
-      { name: 'Sierra de Pocho', km: 0, lat: -30.90, lon: -65.30 },
-      { name: 'Canal Maestro Pichanas', km: 90, lat: -30.74, lon: -64.96 },
-      { name: 'Mina Clavero', km: 150, lat: -30.60, lon: -64.72 }
+      { name: 'Sierra de Pocho', tipo: 'sierra', km: 0, lat: -30.90, lon: -65.30 },
+      { name: 'Salsacate', tipo: 'localidad', km: 40, lat: -31.32, lon: -65.09 },
+      { name: 'Taninga', tipo: 'localidad', km: 70, lat: -31.15, lon: -65.05 },
+      { name: 'Canal Maestro Pichanas', tipo: 'canal', km: 90, lat: -30.74, lon: -64.96 },
+      { name: 'Embalse Pichanas', tipo: 'dique', km: 150, lat: -30.60, lon: -64.72 }
     ],
     r: [[
       [-30.68, -65.58], [-30.54, -65.20], [-30.76, -65.02], [-31.16, -65.04],
@@ -185,8 +223,12 @@ const CORDOBA = [
     cn: 76,
     section: { b: 12, z: 2, n: 0.034 },
     checkpoints: [
-      { name: 'Villa Dolores', km: 0, lat: -31.95, lon: -65.20 },
-      { name: 'San Javier', km: 45, lat: -31.78, lon: -65.05 }
+      { name: 'Villa Dolores', tipo: 'ciudad', km: 0, lat: -31.95, lon: -65.20 },
+      { name: 'Barrio Centro (Villa Dolores)', tipo: 'barrio', km: 1, lat: -31.95, lon: -65.20 },
+      { name: 'San Pedro', tipo: 'localidad', km: 15, lat: -31.78, lon: -65.10 },
+      { name: 'San Javier', tipo: 'localidad', km: 45, lat: -31.78, lon: -65.05 },
+      { name: 'Canal de los Sauces', tipo: 'canal', km: 70, lat: -31.70, lon: -65.02 },
+      { name: 'Yacanto', tipo: 'localidad', km: 100, lat: -31.75, lon: -64.98 }
     ],
     r: [[
       [-31.28, -65.78], [-31.18, -65.34], [-31.36, -65.08], [-31.82, -65.04],
@@ -204,11 +246,14 @@ const CORDOBA = [
     cn: 82,
     section: { b: 30, z: 2, n: 0.038 },
     checkpoints: [
-      { name: 'Sinsacate (Córdoba)', km: 0, lat: -30.55, lon: -64.28 },
-      { name: 'Deán Funes', km: 60, lat: -30.42, lon: -64.35 },
-      { name: 'Santiago del Estero', km: 220, lat: -27.78, lon: -64.26 },
-      { name: 'Termas de Río Hondo', km: 300, lat: -27.49, lon: -64.86 },
-      { name: 'Mar Chiquita', km: 450, lat: -30.85, lon: -63.10 }
+      { name: 'Sinsacate (Córdoba)', tipo: 'localidad', km: 0, lat: -30.55, lon: -64.28 },
+      { name: 'Jesús María', tipo: 'ciudad', km: 30, lat: -30.98, lon: -64.09 },
+      { name: 'Deán Funes', tipo: 'ciudad', km: 60, lat: -30.42, lon: -64.35 },
+      { name: 'Santiago del Estero', tipo: 'ciudad', km: 220, lat: -27.78, lon: -64.26 },
+      { name: 'Barrio Centro (Santiago)', tipo: 'barrio', km: 222, lat: -27.78, lon: -64.26 },
+      { name: 'Canal de Dios', tipo: 'canal', km: 240, lat: -27.60, lon: -64.20 },
+      { name: 'Termas de Río Hondo', tipo: 'ciudad', km: 300, lat: -27.49, lon: -64.86 },
+      { name: 'Mar Chiquita', tipo: 'humedal', km: 450, lat: -30.85, lon: -63.10 }
     ],
     r: [[
       [-29.60, -64.90], [-29.42, -64.02], [-29.26, -63.20], [-29.58, -62.72],
