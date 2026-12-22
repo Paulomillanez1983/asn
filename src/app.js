@@ -23,7 +23,7 @@ const CBA = { lat: -31.42, lon: -64.18 };
 const PLAN = { gratis: 2, pro: 5, precio: 20000, dias: 60 };
 /* Se compara con /version.json. Si no coincide, se limpia caché/SW y se
    recarga: así una PWA vieja no queda pegada a una versión anterior. */
-const APP_VERSION = '125';
+const APP_VERSION = '126';
 
 /* Escala de 5 colores (base Météo-France + nivel excepcional morado) */
 const LEVELS = [
@@ -132,7 +132,10 @@ async function checkAppVersion() {
     if (!r.ok) return;
     const j = await r.json();
     if (!j || !j.version || String(j.version) === APP_VERSION) return;
-    /* hay una versión nueva: limpiar caché y service worker, recargar */
+    /* hay una versión nueva: limpiar caché, pedir la actualización del
+       service worker y recargar. NO se desregistra el service worker:
+       desregistrarlo borraba la suscripción push y el usuario dejaba de
+       recibir avisos hasta volver a activarlos a mano. */
     try {
       if ('caches' in window) {
         const keys = await caches.keys();
@@ -142,7 +145,7 @@ async function checkAppVersion() {
     try {
       if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
         const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map(x => x.unregister()));
+        await Promise.all(regs.map(x => Promise.resolve(x.update()).catch(() => { })));
       }
     } catch (e) { }
     location.reload();
@@ -3360,6 +3363,19 @@ function answerAsk(a, btn) {
   setTimeout(() => { try { refresh(); } catch (e) { } }, 1500);
 }
 
+/* Cuenta píxeles que son eco de lluvia de verdad: opacos y con color.
+   Un píxel gris (r≈g≈b) es texto, borde o marca de agua, no lluvia. */
+function radarCuantosEcos(data) {
+  let hits = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] <= 40) continue;
+    const max = Math.max(data[i], data[i + 1], data[i + 2]);
+    const min = Math.min(data[i], data[i + 1], data[i + 2]);
+    if (max - min > 25) hits++;
+  }
+  return hits;
+}
+
 /* Cruza el reporte del usuario con el radar de RainViewer (tiles con CORS) */
 async function radarCheck(p) {
   try {
@@ -3367,7 +3383,10 @@ async function radarCheck(p) {
     const past = meta && meta.radar && meta.radar.past;
     if (!past || !past.length) return 'unknown';
     const frame = past[past.length - 1];
-    const z = 8, n = Math.pow(2, z);
+    /* RainViewer sirve mosaicos de radar hasta zoom 7. En zoom 8 devuelve un
+       cartel gris "Zoom Level Not Supported": sus píxeles opacos se contaban
+       como lluvia y la app decía "Está lloviendo" durante horas sin lluvia. */
+    const z = 7, n = Math.pow(2, z);
     const latRad = p.lat * Math.PI / 180;
     const fx = (p.lon + 180) / 360 * n;
     const fy = (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n;
@@ -3386,12 +3405,11 @@ async function radarCheck(p) {
     const ctx = cv.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(img, 0, 0);
     const px = Math.round((fx - x) * 256), py = Math.round((fy - y) * 256);
-    const x0 = Math.max(0, px - 5), y0 = Math.max(0, py - 5);
-    const w = Math.min(11, 256 - x0), h = Math.min(11, 256 - y0);
+    /* ventana de ±4 px: a zoom 7 son unos 9 km de lado */
+    const x0 = Math.max(0, px - 4), y0 = Math.max(0, py - 4);
+    const w = Math.min(9, 256 - x0), h = Math.min(9, 256 - y0);
     const data = ctx.getImageData(x0, y0, w, h).data;
-    let hits = 0;
-    for (let i = 3; i < data.length; i += 4) if (data[i] > 40) hits++;
-    return hits > 3 ? 'rain' : 'clear';
+    return radarCuantosEcos(data) > 3 ? 'rain' : 'clear';
   } catch (e) {
     return 'unknown';
   }

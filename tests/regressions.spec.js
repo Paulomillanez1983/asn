@@ -325,3 +325,79 @@ test('si el radar no responde, la tarjeta no afirma calma', async ({ page }) => 
   await expect(page.locator('.hero .title')).toContainText('Sin radar en este momento');
   await expect(page.locator('.hero')).not.toContainText('Todo tranquilo');
 });
+
+
+test('radar: pide zoom soportado (7) y no cuenta píxeles grises como lluvia', async ({ page }) => {
+  let tileUrl = null;
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+
+  /* imagen gris opaca, como el cartel "Zoom Level Not Supported" */
+  const grisB64 = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const x = c.getContext('2d');
+    x.fillStyle = 'rgb(128,128,128)'; x.fillRect(0, 0, 256, 256);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.route('**/api/radar*', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({
+      host: 'https://tilecache.rainviewer.com',
+      radar: { past: [{ time: Math.floor(Date.now() / 1000), path: '/v2/radar/prueba' }] }
+    })
+  }));
+  await page.route('**/tilecache.rainviewer.com/**', route => {
+    tileUrl = route.request().url();
+    return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(grisB64, 'base64') });
+  });
+  const conGris = await page.evaluate(() => radarCheck({ lat: -31.42, lon: -64.19 }));
+  expect(conGris).toBe('clear');
+  expect(tileUrl).not.toBeNull();
+  expect(tileUrl).toContain('/256/7/');
+  expect(tileUrl).not.toContain('/256/8/');
+
+  /* el mismo mosaico, ahora con eco azul de lluvia */
+  const azulB64 = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const x = c.getContext('2d');
+    x.fillStyle = 'rgb(30,120,220)'; x.fillRect(0, 0, 256, 256);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.unroute('**/tilecache.rainviewer.com/**');
+  await page.route('**/tilecache.rainviewer.com/**', route =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(azulB64, 'base64') }));
+  const conAzul = await page.evaluate(() => radarCheck({ lat: -31.42, lon: -64.19 }));
+  expect(conAzul).toBe('rain');
+});
+
+test('actualizar a una versión nueva recarga sin desregistrar el service worker', async ({ page }) => {
+  let primera = true;
+  await page.route('**/api/version*', async route => {
+    const res = await route.fetch();
+    const j = await res.json();
+    if (primera) { primera = false; j.version = '0-prueba'; }
+    await route.fulfill({ response: res, json: j });
+  });
+  await page.addInitScript(() => {
+    try {
+      sessionStorage.setItem('asn.loads', String(Number(sessionStorage.getItem('asn.loads') || 0) + 1));
+      if (!sessionStorage.getItem('asn.wrapped')) {
+        sessionStorage.setItem('asn.wrapped', '1');
+        const orig = ServiceWorkerRegistration.prototype.unregister;
+        ServiceWorkerRegistration.prototype.unregister = function () {
+          sessionStorage.setItem('asn.unreg', '1');
+          return orig.apply(this, arguments);
+        };
+      }
+    } catch (e) { }
+  });
+  await page.goto('/');
+  await page.waitForTimeout(3000);
+  const unreg = await page.evaluate(() => sessionStorage.getItem('asn.unreg'));
+  const loads = await page.evaluate(() => Number(sessionStorage.getItem('asn.loads') || 0));
+  const regs = await page.evaluate(() => navigator.serviceWorker.getRegistrations().then(r => r.length));
+  expect(loads).toBeGreaterThanOrEqual(2); /* recargó por la versión nueva */
+  expect(unreg).toBeNull();               /* sin desregistrar: el push sigue vivo */
+  expect(regs).toBeGreaterThan(0);
+});
