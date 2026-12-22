@@ -37,10 +37,24 @@ alertas.
    `cuenca-<lugar>` (convive con clima, sismo y crecida medida; mismo tipo
    actualiza), y avisa cuando baja.
 
+## Relieve real por DEM (Fase 2)
+
+`worker/relieve.js` consulta la API pública de elevación de Open-Meteo
+(Copernicus DEM ~90 m) para la naciente y la salida de cada cuenca, y calcula:
+
+- `H_m` = caída de altura entre naciente y salida.
+- `S` = pendiente media = H / (L·1000), acotada a 0,0005–0,08.
+
+El resultado se cachea 7 días por cuenca y reemplaza la altura/pendiente de
+trabajo en `calcularCuenca`, `evaluarAlertaCuenca`, `/api/crecida` y
+`/api/cuenca`. Sirve para cualquier cuenca o subcuenca futura.
+
 ## Dónde se ve
 
+- `GET /api/riesgo-cuencas` — estado de **todas** las cuencas y subcuencas:
+  pronóstico de lluvia, humedad, relieve y alerta prevista.
 - `GET /api/crecida?lat=&lon=` — si no se pasa `p24`, usa la lluvia pronosticada;
-  devuelve `pronostico` y `alerta`.
+  devuelve `pronostico`, `relieve` y `alerta`.
 - `GET /api/cuenca?lat=&lon=` — devuelve `pronostico` y `alerta_prevista`.
 - Tarjeta: “Crecida probable” con el detalle y la hora de llegada.
 - `npm run backtest` — barrido de todas las cuencas de Córdoba y casos reales.

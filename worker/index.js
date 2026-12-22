@@ -12,6 +12,7 @@ import { calcularCuenca, calcularCanal } from './hidro-calculo.js';
 import { leerSismos, resumenSismos } from './sismos.js';
 import { crearCodigo, verificarCodigo } from './licencias.js';
 import { pronosticoCuenca, evaluarAlertaCuenca, nivelPorLluvia } from './pronostico-cuenca.js';
+import { relieveCuenca } from './relieve.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -402,6 +403,7 @@ async function api(req, env, url) {
     '/api/cuenca': [60, 'cuenca'],
     '/api/crecida': [120, 'crecida'],
     '/api/cuencas': [60, 'cuencas'],
+    '/api/riesgo-cuencas': [30, 'riesgo'],
     '/api/sismos': [120, 'sismos'],
     '/api/licencia': [30, 'licencia'],
     '/api/dictamen': [60, 'dictamen'],
@@ -724,6 +726,11 @@ async function api(req, env, url) {
     if (!c) return json({ ok: false, estado: 'sin_cuenca' });
     let pron = null;
     try { pron = await pronosticoFor(env, c); } catch (e) { pron = null; }
+    let rel = null;
+    try { rel = await relieveFor(env, c); } catch (e) { rel = null; }
+    const cRel = rel && Number.isFinite(rel.H_m) && Number.isFinite(rel.S)
+      ? { ...c, H_m: rel.H_m, S: rel.S }
+      : c;
     const p24Raw = url.searchParams.get('p24');
     const api5Raw = url.searchParams.get('api5');
     const p24PorDefecto = (pron && pron.ok)
@@ -733,7 +740,7 @@ async function api(req, env, url) {
     const api5 = api5Raw !== null && Number.isFinite(Number(api5Raw))
       ? Number(api5Raw)
       : (pron && pron.ok ? pron.lluvia5d_mm : undefined);
-    const calc = calcularCuenca(c, {
+    const calc = calcularCuenca(cRel, {
       p24,
       api5,
       humedadSuelo: (pron && pron.ok && p24Raw === null) ? pron.humedad : undefined,
@@ -741,10 +748,11 @@ async function api(req, env, url) {
     });
     let alerta = null;
     if (pron && pron.ok) {
-      try { alerta = evaluarAlertaCuenca(c, pron, lat, lon); } catch (e) { alerta = null; }
+      try { alerta = evaluarAlertaCuenca(c, pron, lat, lon, rel); } catch (e) { alerta = null; }
     }
     return json({
       ok: true, ...calc, at: Date.now(),
+      relieve: rel,
       pronostico: (pron && pron.ok) ? {
         lluvia6h_mm: pron.lluvia6h_mm, lluvia24h_mm: pron.lluvia24h_futura_mm,
         lluvia5d_mm: pron.lluvia5d_mm, humedad: pron.humedad,
@@ -768,6 +776,30 @@ async function api(req, env, url) {
       cuencas: CUENCAS.map(c => calcularCuenca(c, { p24, api5, hidrograma: false })),
       canales: CANALES.map(c => calcularCanal(c, { Q: c.Q_design }))
     });
+  }
+
+  /* Estado de riesgo previsto para TODAS las cuencas y subcuencas. */
+  if (url.pathname === '/api/riesgo-cuencas' && req.method === 'GET') {
+    const out = await Promise.all(CUENCAS.map(async c => {
+      const [pron, rel] = await Promise.all([pronosticoFor(env, c), relieveFor(env, c)]);
+      const cps = c.checkpoints || [];
+      const rep = cps.length > 1 ? cps[1] : (cps[0] || null);
+      let alerta = null;
+      if (pron && pron.ok) {
+        try { alerta = evaluarAlertaCuenca(c, pron, rep ? rep.lat : null, rep ? rep.lon : null, rel); }
+        catch (e) { alerta = null; }
+      }
+      return {
+        id: c.id, n: c.n, prov: c.prov, tipo: c.tipo || 'cuenca',
+        pronostico: (pron && pron.ok) ? {
+          lluvia6h_mm: pron.lluvia6h_mm, lluvia24h_mm: pron.lluvia24h_futura_mm,
+          lluvia5d_mm: pron.lluvia5d_mm, humedad: pron.humedad, saturacion_pct: pron.saturacion_pct
+        } : null,
+        relieve: rel,
+        alerta
+      };
+    }));
+    return json({ ok: true, generado: Date.now(), cuencas: out });
   }
 
   if (url.pathname === '/api/test' && req.method === 'POST') {
@@ -1936,7 +1968,8 @@ async function runAlerts(env) {
           const cb = cuencaDePunto(p.lon, p.lat);
           if (cb) {
             const pron = await pronosticoFor(env, cb);
-            const a = evaluarAlertaCuenca(cb, pron, p.lat, p.lon);
+            const relb = await relieveFor(env, cb);
+            const a = evaluarAlertaCuenca(cb, pron, p.lat, p.lon, relb);
             rec.basinLast = rec.basinLast || {};
             rec.basinAt = rec.basinAt || {};
             const bPrev = rec.basinLast[tag] || 0;
@@ -2104,6 +2137,17 @@ async function pronosticoFor(env, c) {
   return out;
 }
 
+/* Relieve (caída y pendiente) por DEM, cacheado 7 días por cuenca. */
+async function relieveFor(env, c) {
+  const key = 'rel:v1:' + c.id;
+  const hit = await cGet(key, 7 * 24 * 3600 * 1000);
+  if (hit) return hit;
+  let out = null;
+  try { out = await relieveCuenca(c); } catch (e) { out = null; }
+  if (out) await cPut(key, out, 7 * 24 * 3600);
+  return out;
+}
+
 async function cuencaFor(env, lat, lon) {
   const c = cuencaDePunto(lon, lat);
   if (!c) {
@@ -2205,6 +2249,11 @@ async function cuencaFor(env, lat, lon) {
   let altura = null, detalle = null;
   let pron = null;
   try { pron = await pronosticoFor(env, c); } catch (e) { pron = null; }
+  let rel = null;
+  try { rel = await relieveFor(env, c); } catch (e) { rel = null; }
+  const cRel = rel && Number.isFinite(rel.H_m) && Number.isFinite(rel.S)
+    ? { ...c, H_m: rel.H_m, S: rel.S }
+    : c;
   if (nd) {
     const p24 = mm24 ?? 0;
     let bajo, alto;
@@ -2225,7 +2274,7 @@ async function cuencaFor(env, lat, lon) {
        "531,7 km²" aunque el punto estuviera en otro río. */
     let calc = null;
     try {
-      calc = calcularCuenca(c, {
+      calc = calcularCuenca(cRel, {
         p24,
         api5: (pron && pron.ok && pron.lluvia5d_mm != null) ? pron.lluvia5d_mm : mm7,
         humedadSuelo: (pron && pron.ok) ? pron.humedad : undefined,
@@ -2286,7 +2335,7 @@ async function cuencaFor(env, lat, lon) {
 
   let alertaPrev = null;
   if (pron && pron.ok) {
-    try { alertaPrev = evaluarAlertaCuenca(c, pron, lat, lon); } catch (e) { alertaPrev = null; }
+    try { alertaPrev = evaluarAlertaCuenca(c, pron, lat, lon, rel); } catch (e) { alertaPrev = null; }
   }
 
   return {
@@ -2310,6 +2359,7 @@ async function cuencaFor(env, lat, lon) {
       puntos: pron.puntos
     } : null,
     alerta_prevista: alertaPrev,
+    relieve: rel,
     edadMin,
     motivo: fuenteOk ? null : (errorFuente || 'fuente no disponible'),
     texto,

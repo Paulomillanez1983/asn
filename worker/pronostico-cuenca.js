@@ -149,10 +149,13 @@ export function nivelPorLluvia(lluviaEvento, amc) {
   return 0;
 }
 
-export function evaluarAlertaCuenca(c, pron, lat, lon) {
+export function evaluarAlertaCuenca(c, pron, lat, lon, relieve) {
   if (!pron || !pron.ok) return null;
   const lluviaEvento = Math.max(pron.lluvia6h_mm || 0, (pron.lluvia24h_futura_mm || 0) * 0.6);
-  const calc = calcularCuenca(c, {
+  const cb = relieve && Number.isFinite(relieve.H_m) && Number.isFinite(relieve.S)
+    ? { ...c, H_m: relieve.H_m, S: relieve.S }
+    : c;
+  const calc = calcularCuenca(cb, {
     p24: lluviaEvento,
     api5: pron.lluvia5d_mm,
     humedadSuelo: pron.humedad,

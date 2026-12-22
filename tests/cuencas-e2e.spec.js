@@ -162,3 +162,24 @@ test('/api/cuenca en Costa Azul usa la subcuenca y trae pronóstico de suelo', a
   expect(j.pronostico === null || typeof j.pronostico === 'object').toBe(true);
   expect(j.detalle.pasos.some(p => p.n === 'Costa Azul')).toBe(true);
 });
+
+test('estado de riesgo para todas las cuencas y subcuencas', async ({ request }) => {
+  const r = await request.get('/api/riesgo-cuencas');
+  expect(r.ok()).toBeTruthy();
+  const j = await r.json();
+  expect(j.ok).toBe(true);
+  expect(j.cuencas.length).toBeGreaterThanOrEqual(21);
+  const ids = j.cuencas.map(c => c.id);
+  for (const id of ['anisacate', 'san_antonio', 'suquia', 'xanaes', 'ctalamochita', 'chocancharava', 'dulce', 'cruzdel_eje', 'pichanas', 'sauces', 'popopis']) {
+    expect(ids).toContain(id);
+  }
+  for (const c of j.cuencas) {
+    expect(c).toHaveProperty('pronostico');
+    expect(c).toHaveProperty('alerta');
+    expect(c).toHaveProperty('relieve');
+    if (c.pronostico) {
+      expect(typeof c.pronostico.humedad === 'number' || c.pronostico.humedad === null).toBe(true);
+      expect(typeof c.pronostico.lluvia6h_mm).toBe('number');
+    }
+  }
+});
