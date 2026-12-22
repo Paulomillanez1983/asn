@@ -23,7 +23,7 @@ const CBA = { lat: -31.42, lon: -64.18 };
 const PLAN = { gratis: 2, pro: 5, precio: 20000, dias: 60 };
 /* Se compara con /version.json. Si no coincide, se limpia caché/SW y se
    recarga: así una PWA vieja no queda pegada a una versión anterior. */
-const APP_VERSION = '126';
+const APP_VERSION = '128';
 
 /* Escala de 5 colores (base Météo-France + nivel excepcional morado) */
 const LEVELS = [
@@ -1355,8 +1355,11 @@ function effectiveLevel(d) {
     Number(d && d.wx && d.wx.hourly && d.wx.hourly.precipitation && d.wx.hourly.precipitation[0]) || 0
   );
   const wc = Number(d && d.wx && d.wx.current && d.wx.current.weather_code) || 0;
-  const raining = (d && d.radar === 'rain') || pr >= 0.2 ||
-    (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) || wc >= 95;
+  /* El código de tiempo solo cuenta si además hay agua acumulada. Open-Meteo
+     marcaba 51 (llovizna) con 0,01 mm en 15 minutos y la app anunciaba lluvia
+     durante horas con el radar en calma. */
+  const wcLluvia = (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) || wc >= 95;
+  const raining = (d && d.radar === 'rain') || pr >= 0.2 || (wcLluvia && pr >= 0.05);
   return raining ? 1 : 0;
 }
 
@@ -1934,18 +1937,22 @@ function heroHtml(p) {
     const wc = Number((d.wx && d.wx.current && d.wx.current.weather_code) || 0);
     const radarRain = d.radar === 'rain';
     const prMax = Math.max(pr, pNow);
-    const llueve = prMax >= 0.2 || (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) || wc >= 95 || radarRain;
+    /* el código de tiempo por sí solo no alcanza: con 51 (llovizna) y 0,01 mm
+       en 15 minutos, o con el radar en calma, no se afirma que esté lloviendo */
+    const wcLluvia = (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) || wc >= 95;
+    const llueve = radarRain || prMax >= 0.2 || (wcLluvia && prMax >= 0.05);
     if (llueve) {
+      const wcFuerte = (wc >= 63 && wc <= 67) || (wc >= 80 && wc <= 82);
       info.title = prMax >= 4 || wc === 65 || wc === 82 ? 'Lluvia fuerte'
         : wc >= 95 ? 'Tormenta ahora'
-          : prMax >= 0.2 || (wc >= 61 && wc <= 64) || wc === 81 ? 'Está lloviendo'
+          : (prMax >= 0.2 || wcFuerte) ? 'Está lloviendo'
             : radarRain ? 'Está lloviendo' : 'Llovizna';
       info.emoji = '🌧️';
       info.line = prMax >= 0.2
         ? 'Ahora mismo en tu zona caen ' + prMax.toFixed(1) + ' mm/h.'
         : radarRain
           ? 'El radar ve lluvia sobre tu zona ahora mismo.'
-          : 'Está lloviendo en tu zona ahora mismo.';
+          : 'El pronóstico marca lluvia muy débil: ' + prMax.toFixed(2) + ' mm en los últimos 15 minutos.';
       info.action = '';
       info.cls = 'lv1';
       info.pill = '🟡 Lluvia ahora';
@@ -1986,7 +1993,9 @@ function heroHtml(p) {
   if (weatherPrimary && !hyLvl && !info.rainNow && !info.forecastAlert && d.cuenca) {
     const cu = d.cuenca;
     const red = cu.red || {};
-    if (cu.altura && (cu.lluvia?.mm24h ?? 0) >= 5) {
+    /* una suba de menos de 30 cm no justifica el título "Suba esperada":
+       el pronóstico daba 0,1 m y la tarjeta parecía una crecida */
+    if (cu.altura && (cu.altura.alto_m ?? 0) >= 0.3 && (cu.lluvia?.mm24h ?? 0) >= 5) {
       const a = cu.altura;
       info.title = 'Suba esperada del arroyo';
       info.emoji = '🌊';

@@ -401,3 +401,30 @@ test('actualizar a una versión nueva recarga sin desregistrar el service worker
   expect(unreg).toBeNull();               /* sin desregistrar: el push sigue vivo */
   expect(regs).toBeGreaterThan(0);
 });
+
+test('código 51 con 0,01 mm y radar en calma no anuncia lluvia', async ({ page }) => {
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+  const out = await page.evaluate(() => {
+    const d = S.data.t1;
+    d.level = 0; d.sinDato = false; d.hydro = null;
+    d.radar = 'clear'; d.radarPending = false;
+    d.wx = {
+      current: { precipitation: 0.01, weather_code: 51, wind_gusts_10m: 10, temperature_2m: 33 },
+      hourly: { precipitation: [0] }
+    };
+    paint();
+    const h = document.querySelector('.hero');
+    return {
+      title: h.querySelector('.title').innerText,
+      line: h.querySelector('.line') ? h.querySelector('.line').innerText : '',
+      lvl: effectiveLevel(d),
+      pill: h.querySelector('.pill') ? h.querySelector('.pill').innerText : ''
+    };
+  });
+  expect(out.lvl).toBe(0);
+  expect(out.title).not.toContain('Llovizna');
+  expect(out.title).not.toContain('Está lloviendo');
+  expect(out.pill).not.toContain('Lluvia ahora');
+});
