@@ -56,7 +56,7 @@ async function route(request, env, ctx) {
 
     /* versión para forzar la actualización de PWAs viejas */
     if (url.pathname === '/api/version') {
-      return json({ version: '129', at: Date.now() });
+      return json({ version: '131', at: Date.now() });
     }
 
     if (url.pathname.startsWith('/api/')) {

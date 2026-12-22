@@ -23,7 +23,7 @@ const CBA = { lat: -31.42, lon: -64.18 };
 const PLAN = { gratis: 2, pro: 5, precio: 20000, dias: 60 };
 /* Se compara con /version.json. Si no coincide, se limpia caché/SW y se
    recarga: así una PWA vieja no queda pegada a una versión anterior. */
-const APP_VERSION = '129';
+const APP_VERSION = '131';
 
 /* Escala de 5 colores (base Météo-France + nivel excepcional morado) */
 const LEVELS = [
@@ -746,11 +746,24 @@ function weatherInfo(d) {
   const ph = phenomenon(d);
   const L = LEVELS[d.level];
   if (d.level === 0) {
+    /* Sin alerta no se anuncia la ausencia de alertas: la tarjeta muestra el
+       cielo y el resto de los datos. Antes alternaba entre "Todo tranquilo" y
+       el dictamen "Sin agua en camino" según la vuelta, y parecía que la app
+       cambiaba de estado sola. */
+    const c0 = d.current || {};
+    const code = c0.weather_code;
+    /* Si el código es de precipitación pero no hay agua medida ni radar, el
+       cielo se describe como nublado: decir "Cielo con llovizna" en seco era
+       la misma queja con otras palabras. */
+    const conAgua = code != null && code >= 51;
+    const sky = code == null ? '' : (conAgua ? 'nublado' : skyText(code));
     return {
       type: 'clima', level: 0,
-      cls: 'lv0', emoji: '😌', title: 'Todo tranquilo',
-      line: 'No se espera nada raro en las próximas 3 horas.',
-      action: '', cta: '✅', pill: '🟢 Sin alerta'
+      cls: 'lv0',
+      emoji: code == null ? '🌤️' : (conAgua ? '☁️' : WX_EMOJI(code)),
+      title: sky ? 'Cielo ' + sky : '',
+      line: '',
+      action: '', cta: '', pill: ''
     };
   }
   const titles = {
@@ -1911,7 +1924,6 @@ function heroHtml(p) {
   const info = levelInfo(d);
   const weatherPrimary = info.type === 'clima' || info.type === 'nodata';
   /* con río cerca y sin medición no se puede decir "todo" tranquilo */
-  if (weatherPrimary && !hyLvl && !d.sinDato && d.hydro && !d.hydro.now) info.title = 'Clima tranquilo';
 
   /* mientras el radar no contestó, no se afirma calma: el modelo puede no ver
      una lluvia local y la persona la está viendo por la ventana */
@@ -1981,12 +1993,9 @@ function heroHtml(p) {
 
   /* Dictamen del motor: si las fuentes coinciden, manda sobre el pronóstico
      de la ciudad. Nunca sobre una alerta de río ya declarada. */
-  if (weatherPrimary && !hyLvl && !info.rainNow && !info.forecastAlert && d.dict &&
-      (d.dict.estado === 'agua_en_camino' || d.dict.estado === 'atencion' || d.dict.estado === 'dividido' || d.dict.estado === 'parcial')) {
+  if (weatherPrimary && !hyLvl && !info.rainNow && !info.forecastAlert && d.dict && d.dict.estado === 'agua_en_camino') {
     info.title = d.dict.titulo;
-    info.emoji = d.dict.estado === 'agua_en_camino' ? '🌊'
-      : d.dict.estado === 'dividido' ? '❔'
-        : d.dict.estado === 'parcial' ? 'ℹ️' : '⚠️';
+    info.emoji = '🌊';
     info.line = d.dict.texto;
     info.action = '';
   }
@@ -2011,9 +2020,6 @@ function heroHtml(p) {
       info.line = 'Cayeron ' + (cu.lluvia.mm3h ?? 0) + ' mm en 3 h sobre ' + cu.cuenca.nombre +
         '. ' + red.informando + ' de ' + red.pluviometros + ' pluviómetros informando.';
       info.line += ' El agua ya cayó en la cuenca. No estimamos a qué altura llegará el río.';
-    } else if (cu.estado === 'sin_dato' && info.emoji !== '🌧️' && (red.pluviometros || 0) >= 3) {
-      info.line = 'De la cuenca tenemos poco dato: informan ' + red.informando +
-        ' de ' + red.pluviometros + ' pluviómetros.';
     }
   }
 
@@ -2054,6 +2060,8 @@ function heroHtml(p) {
   const askBtn = d.level >= 1
     ? `<button class="ghost" data-ask="${p.id}" style="padding:7px 10px;font-size:12px">¿Está pasando?</button>`
     : '';
+  /* sin alerta no se muestra chip: no hace falta decir que no hay alerta */
+  const chip = pill ? `<span class="chip3h${hyLvl >= 1 ? ' hydro' : ''}">${esc(pill)}</span>` : '';
 
   return `<section class="hero ${info.cls}${effLvl >= 1 ? ' alert' : ''}">
     <div class="where">
@@ -2061,7 +2069,7 @@ function heroHtml(p) {
         <span>${k.emoji}</span><b>${esc(p.label)}</b><span class="pen">✏️</span>
       </button>
       <span style="display:flex;align-items:center;gap:7px">
-        <span class="chip3h${hyLvl >= 1 ? ' hydro' : ''}">${esc(pill)}</span>
+        ${chip}
         ${effLvl >= 1 ? `<button class="iconbtn" data-share="${p.id}" aria-label="Compartir alerta" title="Compartir alerta">🔗</button>` : ''}
       </span>
     </div>

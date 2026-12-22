@@ -428,3 +428,29 @@ test('código 51 con 0,01 mm y radar en calma no anuncia lluvia', async ({ page 
   expect(out.title).not.toContain('Está lloviendo');
   expect(out.pill).not.toContain('Lluvia ahora');
 });
+
+test('sin alerta la tarjeta muestra el cielo y no anuncia ausencia de alertas', async ({ page }) => {
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+  const out = await page.evaluate(() => {
+    const d = S.data.t1;
+    d.level = 0; d.sinDato = false; d.hydro = null; d.quake = null;
+    d.radar = 'clear'; d.radarPending = false;
+    d.wx = { current: { precipitation: 0, weather_code: 1, wind_gusts_10m: 12, temperature_2m: 33 }, hourly: { precipitation: [0] } };
+    d.cuenca = { ok: true, cuenca: { nombre: 'Suquía' }, red: { pluviometros: 5, informando: 5 }, lluvia: { mm3h: 0, mm24h: 0 }, estado: 'seco' };
+    d.dict = { estado: 'parcial', titulo: 'Sin agua en camino', texto: 'Hay señal parcial en 1 de 4 fuentes.' };
+    paint();
+    const h = document.querySelector('.hero');
+    return {
+      title: h.querySelector('.title').innerText,
+      chip: !!h.querySelector('.chip3h'),
+      texto: h.innerText
+    };
+  });
+  expect(out.title).toBe('Cielo casi despejado');
+  expect(out.chip).toBe(false);
+  expect(out.texto).not.toContain('Todo tranquilo');
+  expect(out.texto).not.toContain('Sin agua en camino');
+  expect(out.texto).not.toContain('Sin alerta');
+});
