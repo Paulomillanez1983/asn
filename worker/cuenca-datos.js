@@ -26,6 +26,53 @@
 /* ------------------------------------------------------------------ */
 const CORDOBA = [
   {
+    id: 'san_antonio',
+    n: 'Río San Antonio (Punilla)',
+    area: 150,
+    prov: 'Córdoba',
+    L_km: 26,
+    S: 0.030,
+    H_m: 700,
+    cn: 76,
+    section: { b: 8, z: 1.5, n: 0.045 },
+    checkpoints: [
+      { name: 'Sierras Chicas (naciente)', tipo: 'sierra', km: 0, lat: -31.52, lon: -64.68 },
+      { name: 'Tala Huasi', tipo: 'localidad', km: 12, lat: -31.47, lon: -64.57 },
+      { name: 'Cuesta Blanca', tipo: 'localidad', km: 16, lat: -31.48, lon: -64.57 },
+      { name: 'Icho Cruz', tipo: 'localidad', km: 20, lat: -31.48, lon: -64.56 },
+      { name: 'Desembocadura (San Roque)', tipo: 'dique', km: 26, lat: -31.44, lon: -64.55 }
+    ],
+    /* Subcuenca serrana de respuesta muy rápida (crecida de diciembre 2026
+       en Tala Huasi). Perímetro esquemático de trabajo. */
+    r: [[
+      [-31.55, -64.68], [-31.40, -64.68], [-31.38, -64.54],
+      [-31.48, -64.52], [-31.54, -64.58]
+    ]]
+  },
+  {
+    id: 'anisacate',
+    n: 'Río Anisacate (Paravachasca)',
+    area: 240,
+    prov: 'Córdoba',
+    L_km: 43,
+    S: 0.022,
+    H_m: 600,
+    cn: 78,
+    section: { b: 10, z: 1.5, n: 0.045 },
+    checkpoints: [
+      { name: 'Sierras Chicas (naciente)', tipo: 'sierra', km: 0, lat: -31.80, lon: -64.52 },
+      { name: 'La Paisanita', tipo: 'localidad', km: 12, lat: -31.76, lon: -64.48 },
+      { name: 'Anisacate', tipo: 'localidad', km: 30, lat: -31.73, lon: -64.40 },
+      { name: 'Costa Azul', tipo: 'localidad', km: 33, lat: -31.72, lon: -64.39 },
+      { name: 'Desembocadura en Xanaes', tipo: 'rio', km: 43, lat: -31.79, lon: -64.34 }
+    ],
+    /* Afluente principal del Xanaes; crecida de diciembre 2026 en Costa Azul. */
+    r: [[
+      [-31.85, -64.56], [-31.70, -64.56], [-31.66, -64.44],
+      [-31.70, -64.34], [-31.80, -64.32], [-31.85, -64.42]
+    ]]
+  },
+  {
     id: 'suquia',
     n: 'Río Suquía (Primero)',
     area: 1750,

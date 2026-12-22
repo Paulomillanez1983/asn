@@ -73,6 +73,19 @@ export function ajustarCN(cn2, api5) {
   return { cn, amc: 'II', factor: 1 };
 }
 
+/**
+ * Clase AMC a partir de la humedad volumétrica radicular (m³/m³).
+ * Referencia: porosidad 0,45; seco < 40 % de porosidad, húmedo > 78 %.
+ * Es una aproximación; se combina con API5 usando la condición más húmeda.
+ */
+export function amcPorHumedad(humedad, porosidad = 0.45) {
+  if (humedad == null || !Number.isFinite(Number(humedad))) return null;
+  const rel = Number(humedad) / (Number(porosidad) || 0.45);
+  if (rel >= 0.78) return 'III';
+  if (rel <= 0.40) return 'I';
+  return 'II';
+}
+
 /** Grupo hidrológico de suelo aproximado a partir del CN de referencia. */
 export function grupoSuelo(cn) {
   if (cn <= 65) return 'A';
@@ -334,7 +347,12 @@ export function calcularCuenca(cuenca, opts = {}) {
   const api5 = opts.api5;
 
   const cnBase = Number(cuenca.cn) || 78;
-  const cnAj = ajustarCN(cnBase, api5);
+  let cnAj = ajustarCN(cnBase, api5);
+  /* la humedad del suelo medida/modelada puede subir o bajar la clase AMC.
+     Se toma la condición más húmeda entre humedad y lluvia previa. */
+  const amcSuelo = amcPorHumedad(opts.humedadSuelo);
+  if (amcSuelo === 'III' && cnAj.amc !== 'III') cnAj = { ...ajustarCN(cnBase, 60), amc: 'III' };
+  else if (amcSuelo === 'I' && cnAj.amc === 'II') cnAj = { ...ajustarCN(cnBase, 10), amc: 'I' };
   const Sret = cnS(cnAj.cn);
   const Ia = 0.2 * Sret;
   const Qmm = escorrentiaSCS(p24, cnAj.cn);
@@ -342,7 +360,10 @@ export function calcularCuenca(cuenca, opts = {}) {
 
   const tcKirpich = kirpichHoras(L, S);
   const tcGiandotti = giandottiHoras(A, L, H);
-  const tc = (tcKirpich + tcGiandotti) / 2;
+  /* En cuencas serranas pequeñas Giandotti sobreestima el tiempo de
+     respuesta; para crecidas repentinas manda Kirpich (más corto = aviso
+     más temprano, que es el lado seguro). En cuencas grandes se promedia. */
+  const tc = A < 500 ? Math.min(tcKirpich, tcGiandotti) : (tcKirpich + tcGiandotti) / 2;
   const lag = tiempoRetardo(tc);
   const duracionH = Number.isFinite(opts.duracionH)
     ? opts.duracionH
@@ -381,11 +402,16 @@ export function calcularCuenca(cuenca, opts = {}) {
 
   return {
     cuenca: { id: cuenca.id, n: cuenca.n, area_km2: A, L_km: L, S: S, H_m: H },
-    entrada: { p24_mm: p24, api5_mm: api5 ?? null },
+    entrada: {
+      p24_mm: p24,
+      api5_mm: api5 ?? null,
+      humedad_suelo: opts.humedadSuelo ?? null
+    },
     suelo: {
       cn_referencia: cnBase,
       cn_ajustado: redondear(cnAj.cn, 1),
       amc: cnAj.amc,
+      amc_suelo: amcSuelo || null,
       grupo_hidrologico: grupoSuelo(cnBase),
       retencion_potencial_mm: redondear(Sret, 1),
       abstraccion_inicial_mm: redondear(Ia, 1)

@@ -11,6 +11,7 @@ import { etaForPlace } from './storm-eta.js';
 import { calcularCuenca, calcularCanal } from './hidro-calculo.js';
 import { leerSismos, resumenSismos } from './sismos.js';
 import { crearCodigo, verificarCodigo } from './licencias.js';
+import { pronosticoCuenca, evaluarAlertaCuenca, nivelPorLluvia } from './pronostico-cuenca.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -440,6 +441,8 @@ async function api(req, env, url) {
       at: (prev && prev.at) || {},
       ph: (prev && prev.ph) || {},
       hydroLast: (prev && prev.hydroLast) || {},
+      basinLast: (prev && prev.basinLast) || {},
+      basinAt: (prev && prev.basinAt) || {},
       quakeLast: (prev && prev.quakeLast) || {},
       quakeAt: (prev && prev.quakeAt) || {},
       owner: body.owner === true ? true : body.owner === false ? false : !!(prev && prev.owner)
@@ -719,16 +722,36 @@ async function api(req, env, url) {
     if (!isFinite(lat) || !isFinite(lon)) return json({ error: 'faltan coordenadas' }, 400);
     const c = cuencaDePunto(lon, lat);
     if (!c) return json({ ok: false, estado: 'sin_cuenca' });
+    let pron = null;
+    try { pron = await pronosticoFor(env, c); } catch (e) { pron = null; }
     const p24Raw = url.searchParams.get('p24');
     const api5Raw = url.searchParams.get('api5');
-    const p24 = p24Raw !== null && Number.isFinite(Number(p24Raw)) ? Number(p24Raw) : 50;
-    const api5 = api5Raw !== null && Number.isFinite(Number(api5Raw)) ? Number(api5Raw) : undefined;
+    const p24PorDefecto = (pron && pron.ok)
+      ? Math.max(pron.lluvia6h_mm || 0, (pron.lluvia24h_futura_mm || 0) * 0.6)
+      : 50;
+    const p24 = p24Raw !== null && Number.isFinite(Number(p24Raw)) ? Number(p24Raw) : p24PorDefecto;
+    const api5 = api5Raw !== null && Number.isFinite(Number(api5Raw))
+      ? Number(api5Raw)
+      : (pron && pron.ok ? pron.lluvia5d_mm : undefined);
     const calc = calcularCuenca(c, {
       p24,
       api5,
+      humedadSuelo: (pron && pron.ok && p24Raw === null) ? pron.humedad : undefined,
       hidrograma: url.searchParams.get('hidrograma') === '1'
     });
-    return json({ ok: true, ...calc, at: Date.now() });
+    let alerta = null;
+    if (pron && pron.ok) {
+      try { alerta = evaluarAlertaCuenca(c, pron, lat, lon); } catch (e) { alerta = null; }
+    }
+    return json({
+      ok: true, ...calc, at: Date.now(),
+      pronostico: (pron && pron.ok) ? {
+        lluvia6h_mm: pron.lluvia6h_mm, lluvia24h_mm: pron.lluvia24h_futura_mm,
+        lluvia5d_mm: pron.lluvia5d_mm, humedad: pron.humedad,
+        saturacion_pct: pron.saturacion_pct
+      } : null,
+      alerta
+    });
   }
 
   /* Todos los cálculos a la vez: cuencas y canales maestros. */
@@ -1906,6 +1929,41 @@ async function runAlerts(env) {
           rec.hydroLast[hk] = h.level;
         }
 
+        /* 3.a) crecida prevista por cuenca: lluvia pronosticada en la cuenca
+           alta + humedad del suelo, con hora de llegada al punto más cercano.
+           Aplica a cualquier cuenca o subcuenca del registro CUENCAS. */
+        try {
+          const cb = cuencaDePunto(p.lon, p.lat);
+          if (cb) {
+            const pron = await pronosticoFor(env, cb);
+            const a = evaluarAlertaCuenca(cb, pron, p.lat, p.lon);
+            rec.basinLast = rec.basinLast || {};
+            rec.basinAt = rec.basinAt || {};
+            const bPrev = rec.basinLast[tag] || 0;
+            if (a && a.nivel >= 2) {
+              const bChanged = a.nivel !== bPrev;
+              const bRepeat = Date.now() - (rec.basinAt[tag] || 0) > 6 * 3600 * 1000;
+              if (bChanged || (a.nivel >= 3 && bRepeat)) {
+                const L = LEVELS[a.nivel] || LEVELS[2];
+                const r5 = await sendPush(env, rec.sub,
+                  `${L.emoji} ${L.name} · 🌊 ${a.titulo} · ${a.cuenca}`,
+                  a.detalle + ' Cerca de ' + tag + '.',
+                  'cuenca-' + tag, 'flood', a.nivel);
+                if (r5 === 'gone') { gone = true; break; }
+                if (r5 === 'ok') rec.basinAt[tag] = Date.now();
+              }
+              rec.basinLast[tag] = a.nivel;
+            } else if (bPrev >= 2) {
+              rec.basinLast[tag] = 0;
+              const r6 = await sendPush(env, rec.sub,
+                `🟢 Sin crecida prevista · ${cb.n}`,
+                `El pronóstico de lluvia ya no alcanza el umbral de crecida. Cerca de ${tag}.`,
+                'cuenca-' + tag, 'flood', 0);
+              if (r6 === 'gone') { gone = true; break; }
+            }
+          }
+        } catch (e) { }
+
         /* 3.b) sismos: etiqueta propia (quake-<lugar>) para que conviva con
            clima y crecida en el mismo lugar; mismo tipo = actualización. */
         try {
@@ -2033,6 +2091,19 @@ const promedio = a => {
 };
 const unDecimal = v => (v == null ? null : Math.round(v * 10) / 10);
 
+/* Pronóstico de lluvia + humedad del suelo por cuenca, cacheado 30 min.
+   Sirve para CUALQUIER cuenca o subcuenca cargada en CUENCAS. */
+async function pronosticoFor(env, c) {
+  const key = 'pron:v1:' + c.id;
+  const hit = await cGet(key, 30 * 60 * 1000);
+  if (hit) return hit;
+  let out;
+  try { out = await pronosticoCuenca(c); }
+  catch (e) { out = { ok: false, error: String((e && e.message) || e) }; }
+  if (out && out.ok) await cPut(key, out, 1800);
+  return out;
+}
+
 async function cuencaFor(env, lat, lon) {
   const c = cuencaDePunto(lon, lat);
   if (!c) {
@@ -2132,6 +2203,8 @@ async function cuencaFor(env, lat, lon) {
      Sin lluvia no se anuncia subida. */
   const nd = NIVEL_CUENCA[String(c.id)];
   let altura = null, detalle = null;
+  let pron = null;
+  try { pron = await pronosticoFor(env, c); } catch (e) { pron = null; }
   if (nd) {
     const p24 = mm24 ?? 0;
     let bajo, alto;
@@ -2152,7 +2225,12 @@ async function cuencaFor(env, lat, lon) {
        "531,7 km²" aunque el punto estuviera en otro río. */
     let calc = null;
     try {
-      calc = calcularCuenca(c, { p24, api5: mm7, hidrograma: false });
+      calc = calcularCuenca(c, {
+        p24,
+        api5: (pron && pron.ok && pron.lluvia5d_mm != null) ? pron.lluvia5d_mm : mm7,
+        humedadSuelo: (pron && pron.ok) ? pron.humedad : undefined,
+        hidrograma: false
+      });
     } catch (e) { calc = null; }
     const tcH = calc ? calc.tiempos.concentracion_h : null;
     const tpH = calc ? calc.tiempos.pico_h : null;
@@ -2206,10 +2284,15 @@ async function cuencaFor(env, lat, lon) {
         pie: 'Es lo medido por los pluviómetros, no un pronóstico.'
       };
 
+  let alertaPrev = null;
+  if (pron && pron.ok) {
+    try { alertaPrev = evaluarAlertaCuenca(c, pron, lat, lon); } catch (e) { alertaPrev = null; }
+  }
+
   return {
     ok: true,
     estado,
-    cuenca: { nombre: c.n, areaKm2: c.area },
+    cuenca: { nombre: c.n, areaKm2: c.area, id: c.id },
     lluvia: {
       mm1h: unDecimal(mm1), mm3h: unDecimal(mm3), mm6h: unDecimal(mm6),
       mm24h: unDecimal(mm24), mm7d: unDecimal(mm7), max1h: unDecimal(max1)
@@ -2218,6 +2301,15 @@ async function cuencaFor(env, lat, lon) {
     nivel,
     altura,
     detalle,
+    pronostico: (pron && pron.ok) ? {
+      lluvia6h_mm: pron.lluvia6h_mm,
+      lluvia24h_mm: pron.lluvia24h_futura_mm,
+      lluvia5d_mm: pron.lluvia5d_mm,
+      humedad: pron.humedad,
+      saturacion_pct: pron.saturacion_pct,
+      puntos: pron.puntos
+    } : null,
+    alerta_prevista: alertaPrev,
     edadMin,
     motivo: fuenteOk ? null : (errorFuente || 'fuente no disponible'),
     texto,

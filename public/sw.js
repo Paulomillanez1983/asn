@@ -1,5 +1,5 @@
-const CACHE = 'asn-v117';
-const SHELL = ['./', 'index.html', 'app.js?v=117', 'manifest.json', 'icon-192.png?v=4', 'icon-512.png?v=4',
+const CACHE = 'asn-v118';
+const SHELL = ['./', 'index.html', 'app.js?v=118', 'manifest.json', 'icon-192.png?v=4', 'icon-512.png?v=4',
   'notif-96.png', 'notif-192.png', 'logo-mark.svg?v=5'];
 
 self.addEventListener('install', e => {

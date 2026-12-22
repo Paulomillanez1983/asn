@@ -1837,9 +1837,23 @@ function heroHtml(p) {
     }
   }
 
+  /* Crecida prevista por cuenca: lluvia pronosticada en la cuenca alta +
+     humedad del suelo. Es el aviso que llega antes que el agua. */
+  if (weatherPrimary && !hyLvl && !info.rainNow && d.cuenca && d.cuenca.alerta_prevista &&
+      d.cuenca.alerta_prevista.nivel >= 1) {
+    const a = d.cuenca.alerta_prevista;
+    info.title = a.titulo;
+    info.emoji = '🌊';
+    info.line = a.detalle || '';
+    info.cls = 'lv' + Math.max(1, Math.min(4, a.nivel));
+    info.pill = ['', '🟡 Aviso de crecida', '🟠 Posible crecida', '🔴 Crecida probable', '🟣 Crecida severa'][a.nivel] || '🌊 Crecida';
+    info.action = '';
+    info.forecastAlert = true;
+  }
+
   /* Dictamen del motor: si las fuentes coinciden, manda sobre el pronóstico
      de la ciudad. Nunca sobre una alerta de río ya declarada. */
-  if (weatherPrimary && !hyLvl && !info.rainNow && d.dict && (d.dict.estado === 'agua_en_camino' || d.dict.estado === 'atencion' || d.dict.estado === 'dividido')) {
+  if (weatherPrimary && !hyLvl && !info.rainNow && !info.forecastAlert && d.dict && (d.dict.estado === 'agua_en_camino' || d.dict.estado === 'atencion' || d.dict.estado === 'dividido')) {
     info.title = d.dict.titulo;
     info.emoji = d.dict.estado === 'agua_en_camino' ? '🌊' : d.dict.estado === 'dividido' ? '❔' : '⚠️';
     info.line = d.dict.texto;
@@ -1848,7 +1862,7 @@ function heroHtml(p) {
 
   /* Lluvia medida sobre la cuenca. Es medición, no pronóstico: pesa más que
      el pronóstico de la ciudad. Si la red no alcanza, se dice. */
-  if (weatherPrimary && !hyLvl && !info.rainNow && d.cuenca) {
+  if (weatherPrimary && !hyLvl && !info.rainNow && !info.forecastAlert && d.cuenca) {
     const cu = d.cuenca;
     const red = cu.red || {};
     if (cu.altura && (cu.lluvia?.mm24h ?? 0) >= 5) {

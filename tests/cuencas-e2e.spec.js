@@ -114,4 +114,51 @@ test('la tarjeta muestra a dónde llega el agua y en cuántas horas', async ({ p
   await expect(hero).toContainText('Córdoba capital (ciudad) 4,5 h');
   await expect(hero).toContainText('Barrio Centro (Córdoba) (barrio) 4,6 h');
   await expect(hero).toContainText('Canal Maestro Norte (canal) 4,7 h');
+
+  /* aviso previo por cuenca: lluvia pronosticada + suelo → hora de llegada */
+  await page.evaluate(() => {
+    S.data.t1.cuenca.alerta_prevista = {
+      nivel: 3, titulo: 'Crecida probable', cuenca: 'Río Anisacate (Paravachasca)',
+      detalle: 'Cuenca Río Anisacate: se esperan 70 mm en el evento. El pico llegaría a Costa Azul en ~1,8 h.',
+      punto: { n: 'Costa Azul' }, eta_h: 1.8
+    };
+    paint();
+  });
+  await expect(page.locator('.hero .title')).toHaveText('Crecida probable');
+  await expect(page.locator('.hero')).toContainText('Costa Azul');
+});
+
+test('subcuenca Anisacate: cadena hasta Costa Azul', async ({ request }) => {
+  const r = await request.get('/api/crecida?lat=-31.72&lon=-64.39&p24=70&api5=40');
+  expect(r.ok()).toBeTruthy();
+  const j = await r.json();
+  expect(j.ok).toBe(true);
+  expect(j.cuenca.id).toBe('anisacate');
+  const pts = j.puntos.map(p => p.name);
+  expect(pts).toContain('Costa Azul');
+  expect(pts).toContain('Anisacate');
+  const costa = j.puntos.find(p => p.name === 'Costa Azul');
+  expect(costa.llegada_pico_h).toBeGreaterThan(0);
+  expect(costa.llegada_pico_h).toBeLessThan(6);
+});
+
+test('subcuenca San Antonio: cadena hasta Tala Huasi', async ({ request }) => {
+  const r = await request.get('/api/crecida?lat=-31.47&lon=-64.57&p24=70&api5=40');
+  const j = await r.json();
+  expect(j.ok).toBe(true);
+  expect(j.cuenca.id).toBe('san_antonio');
+  const tala = j.puntos.find(p => p.name === 'Tala Huasi');
+  expect(tala).toBeTruthy();
+  expect(tala.llegada_pico_h).toBeGreaterThan(0);
+  expect(tala.llegada_pico_h).toBeLessThan(4);
+});
+
+test('/api/cuenca en Costa Azul usa la subcuenca y trae pronóstico de suelo', async ({ request }) => {
+  const r = await request.get('/api/cuenca?lat=-31.72&lon=-64.39');
+  const j = await r.json();
+  expect(j.ok).toBe(true);
+  expect(j.cuenca.id).toBe('anisacate');
+  expect(j.cuenca.nombre).toContain('Anisacate');
+  expect(j.pronostico === null || typeof j.pronostico === 'object').toBe(true);
+  expect(j.detalle.pasos.some(p => p.n === 'Costa Azul')).toBe(true);
 });

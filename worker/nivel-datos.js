@@ -19,6 +19,16 @@
 
 export const NIVEL_CUENCA = {
   /* ---------------- Córdoba ---------------- */
+  san_antonio: {
+    normal_m: 0.40, rise_min_m: 0.90, rise_max_m: 2.40, dias: 60,
+    c_bajo: 0.260, c_alto: 0.600, area_km2: 150,
+    nota: 'Subcuenca serrana de respuesta rápida (Tala Huasi / Icho Cruz).'
+  },
+  anisacate: {
+    normal_m: 0.35, rise_min_m: 0.80, rise_max_m: 2.20, dias: 60,
+    c_bajo: 0.280, c_alto: 0.620, area_km2: 240,
+    nota: 'Subcuenca serrana de respuesta rápida (Anisacate / Costa Azul).'
+  },
   suquia: {
     normal_m: 0.85, rise_min_m: 0.10, rise_max_m: 0.30, dias: 365,
     c_bajo: 0.169, c_alto: 0.510, area_km2: 531.7,
