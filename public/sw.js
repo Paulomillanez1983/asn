@@ -1,5 +1,5 @@
-const CACHE = 'asn-v120';
-const SHELL = ['./', 'index.html', 'app.js?v=120', 'cuencas.html', 'cuencas.js', 'manifest.json', 'icon-192.png?v=4', 'icon-512.png?v=4',
+const CACHE = 'asn-v122';
+const SHELL = ['./', 'index.html', 'app.js?v=122', 'cuencas.html', 'cuencas.js', 'manifest.json', 'icon-192.png?v=4', 'icon-512.png?v=4',
   'notif-96.png', 'notif-192.png', 'logo-mark.svg?v=5'];
 
 self.addEventListener('install', e => {
@@ -10,11 +10,23 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    let habiaViejo = false;
+    try {
+      const keys = await caches.keys();
+      habiaViejo = keys.some(k => k !== CACHE);
+      await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    } catch (err) { }
+    await self.clients.claim();
+    /* Al actualizar una versión anterior, recargar las pestañas abiertas
+       para que la app nueva aparezca sin que el usuario tenga que hacerlo. */
+    if (habiaViejo && self.clients && self.clients.matchAll) {
+      try {
+        const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const c of cs) { try { await c.navigate(c.url); } catch (e) { } }
+      } catch (err) { }
+    }
+  })());
 });
 
 function fetchTimeout(req, ms) {

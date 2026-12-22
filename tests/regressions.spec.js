@@ -54,6 +54,7 @@ test('Ajustes → Quitar lugar borra el lugar y lo persiste', async ({ page }) =
   await page.click('[data-open="settings"]');
 
   await expect(page.locator('[data-del="t1"]')).toBeVisible();
+  await expect(page.locator('a[href="cuencas.html"]')).toBeVisible();
   await page.click('[data-del="t1"]');
 
   const after = await page.evaluate(() => ({

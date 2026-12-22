@@ -21,6 +21,9 @@ const CBA = { lat: -31.42, lon: -64.18 };
    Colaborador: $20.000 por 60 días → hasta 5 lugares. Las alertas son
    iguales para todos: el plan solo cambia cuántos lugares se pueden cuidar. */
 const PLAN = { gratis: 2, pro: 5, precio: 20000, dias: 60 };
+/* Se compara con /version.json. Si no coincide, se limpia caché/SW y se
+   recarga: así una PWA vieja no queda pegada a una versión anterior. */
+const APP_VERSION = '122';
 
 /* Escala de 5 colores (base Météo-France + nivel excepcional morado) */
 const LEVELS = [
@@ -121,6 +124,29 @@ function fetchT(url, opts, ms = 9000) {
     try { o.signal = AbortSignal.any([o.signal, ctl.signal]); } catch (e) { }
   }
   return fetch(url, o).finally(() => clearTimeout(timer));
+}
+
+async function checkAppVersion() {
+  try {
+    const r = await fetchT('/api/version?t=' + Date.now(), { cache: 'no-store' }, 5000);
+    if (!r.ok) return;
+    const j = await r.json();
+    if (!j || !j.version || String(j.version) === APP_VERSION) return;
+    /* hay una versión nueva: limpiar caché y service worker, recargar */
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+    } catch (e) { }
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(x => x.unregister()));
+      }
+    } catch (e) { }
+    location.reload();
+  } catch (e) { }
 }
 
 /* ===================== Voz ===================== */
@@ -3807,6 +3833,8 @@ function init() {
     return;
   }
   if (S.places.length) refresh();
+  checkAppVersion();
+  setInterval(checkAppVersion, 10 * 60000);
 
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
@@ -3823,7 +3851,9 @@ function init() {
 
   window.addEventListener('online', () => { toast('Volvió la conexión'); refresh(); });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && Date.now() - S.updated > 5 * 60000 && S.places.length) refresh();
+    if (document.hidden) return;
+    checkAppVersion();
+    if (Date.now() - S.updated > 5 * 60000 && S.places.length) refresh();
   });
   setInterval(() => { if (!document.hidden && S.places.length) refresh(); }, 5 * 60000);
   /* la ubicación en tiempo real se actualiza sola */
@@ -3836,7 +3866,9 @@ function init() {
   /* a los 10 s, invitación a apoyar (nunca si hay alerta) */
   setTimeout(supportInvite, 10000);
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => { });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then(reg => { try { reg.update(); } catch (e) { } })
+      .catch(() => { });
     navigator.serviceWorker.addEventListener('message', e => {
       if (e.data && e.data.type === 'speak' && e.data.text) speak(e.data.text);
       if (e.data && e.data.type === 'alert-sound') playAlertSound(e.data.level || 3);

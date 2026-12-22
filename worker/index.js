@@ -52,6 +52,11 @@ async function route(request, env, ctx) {
       return new Response(res.body, { status: 200, headers: h });
     }
 
+    /* versión para forzar la actualización de PWAs viejas */
+    if (url.pathname === '/api/version') {
+      return json({ version: '122', at: Date.now() });
+    }
+
     if (url.pathname.startsWith('/api/')) {
       try {
         return await api(request, env, url);
