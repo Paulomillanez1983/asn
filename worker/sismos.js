@@ -8,7 +8,9 @@
  *   - Magnitud → energía sísmica (Gutenberg–Richter):
  *         log10(E[J]) = 4,8 + 1,5·M
  *   - Magnitud y distancia → intensidad instrumental aproximada (MMI):
- *         I = 1,5·M − 3,0·log10(R) + 3,0     (R = distancia epicentral, km)
+ *         I = 1,5·M − 3,0·log10(R) + 2,2     (R = distancia hipocentral, km)
+ *     El término 2,2 se calibró con eventos argentinos/chilenos reales
+ *     (ver docs/SISMOS.md, tabla de calibración).
  *   - Distancia epicentral con haversine.
  *   - Nivel de alerta 0..4 equivalente a la escala de cinco colores de ASN.
  *
@@ -49,21 +51,32 @@ export function energiaTNT(energiaJ) {
 export function intensidadMMI(mag, distKm, profundidadKm = 10) {
   if (!Number.isFinite(mag) || !Number.isFinite(distKm)) return 0;
   const R = Math.max(5, Math.sqrt(distKm * distKm + Math.max(0, profundidadKm) ** 2));
-  const I = 1.5 * mag - 3.0 * Math.log10(R) + 3.0;
+  const I = 1.5 * mag - 3.0 * Math.log10(R) + 2.2;
   return Math.max(1, Math.min(12, I));
+}
+
+/** Percepción esperada, en palabras. No es una escala oficial. */
+export function percepcionSismo(mmi) {
+  if (mmi >= 7.5) return 'Muy fuerte';
+  if (mmi >= 6.0) return 'Fuerte';
+  if (mmi >= 4.8) return 'Sentido';
+  if (mmi >= 3.2) return 'Leve';
+  return 'No sentido';
 }
 
 /** Nivel ASN 0..4 a partir de magnitud, distancia e intensidad estimada. */
 export function nivelSismo({ mag, distKm, mmi }) {
   const I = mmi != null ? mmi : intensidadMMI(mag, distKm);
   let lv = 0;
+  /* Umbrales ajustados con la tabla de calibración de docs/SISMOS.md. */
   if (I >= 8.0) lv = 4;
-  else if (I >= 6.5) lv = 3;
-  else if (I >= 5.2) lv = 2;
-  else if (I >= 3.8) lv = 1;
+  else if (I >= 6.2) lv = 3;
+  else if (I >= 4.8) lv = 2;
+  else if (I >= 3.2) lv = 1;
 
   /* Un sismo grande cerca no se reduce por la fórmula: piso por magnitud. */
   if (mag >= 7.5 && distKm <= 250) lv = Math.max(lv, 4);
+  else if (mag >= 7.0 && distKm <= 250) lv = Math.max(lv, 3);
   else if (mag >= 6.5 && distKm <= 150) lv = Math.max(lv, 3);
   else if (mag >= 5.5 && distKm <= 100) lv = Math.max(lv, 2);
   else if (mag >= 4.5 && distKm <= 50) lv = Math.max(lv, 1);
@@ -122,6 +135,7 @@ export function evaluarEvento(ev, place) {
     ...ev,
     distKm: Math.round(d * 10) / 10,
     mmi: Math.round(mmi * 10) / 10,
+    percepcion: percepcionSismo(mmi),
     level,
     energiaJ: energiaJoules(ev.mag),
     tntTon: energiaTNT(energiaJoules(ev.mag))

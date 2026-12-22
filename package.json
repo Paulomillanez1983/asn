@@ -14,7 +14,7 @@
     "dev": "wrangler dev",
     "serve:local": "node scripts/dev-server.mjs",
     "test": "playwright test",
-    "test:unit": "node --test tests/storm-eta.unit.mjs tests/hidro-calculo.unit.mjs tests/sismos.unit.mjs tests/cuencas.unit.mjs",
+    "test:unit": "node --test tests/storm-eta.unit.mjs tests/hidro-calculo.unit.mjs tests/sismos.unit.mjs tests/sismos-calibracion.unit.mjs tests/cuencas.unit.mjs",
     "test:ui": "playwright test --ui",
     "hidrologia": "node scripts/hidrologia.mjs"
   },

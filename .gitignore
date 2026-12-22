@@ -39,3 +39,4 @@ device/
 # documentos internos de financiamiento
 docs/POSTULACION-*.md
 
+.owner-key.txt

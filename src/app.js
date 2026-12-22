@@ -743,7 +743,8 @@ function quakeInfo(q) {
     cls: 'lv' + lv,
     emoji: '🏚️',
     title: 'Sismo magnitud ' + mag,
-    line: 'A ' + ev.distKm + ' km de acá' + prof + '. Intensidad estimada ' + ev.mmi + ' (MMI).',
+    line: 'A ' + ev.distKm + ' km de acá' + prof + '. Intensidad estimada ' + ev.mmi + ' (MMI)' +
+      (ev.percepcion ? ' · ' + ev.percepcion : '') + '.',
     detail: ev.place ? 'Reportado por USGS: ' + ev.place + '.' : '',
     action: 'Si estás adentro, agachate, cubrite y sujetate. Revisá grietas y cortes de gas o luz. Seguí las indicaciones de Defensa Civil.',
     cta: '🏚️',

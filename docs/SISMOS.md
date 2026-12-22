@@ -18,12 +18,31 @@ sismos; se incorporó junto con el aviso correspondiente.
 | Distancia epicentral | haversine, R = 6371 km |
 | Energía irradiada | `log10(E[J]) = 4,8 + 1,5·M` (Gutenberg–Richter) |
 | Equivalente TNT | `E / 4,184·10⁹` toneladas |
-| Intensidad estimada (MMI) | `I = 1,5·M − 3,0·log10(R) + 3,0`, con `R = √(d² + h²)` |
-| Nivel ASN | I ≥ 8 → 4 · I ≥ 6,5 → 3 · I ≥ 5,2 → 2 · I ≥ 3,8 → 1 |
+| Intensidad estimada (MMI) | `I = 1,5·M − 3,0·log10(R) + 2,2`, con `R = √(d² + h²)` |
+| Nivel ASN | I ≥ 8,0 → 4 · I ≥ 6,2 → 3 · I ≥ 4,8 → 2 · I ≥ 3,2 → 1 |
 
 Pisos por magnitud y cercanía (para que un sismo grande cerca no quede
-subestimado por la atenuación): M ≥ 7,5 y d ≤ 250 km → 4; M ≥ 6,5 y d ≤ 150 km
-→ 3; M ≥ 5,5 y d ≤ 100 km → 2; M ≥ 4,5 y d ≤ 50 km → 1.
+subestimado por la atenuación): M ≥ 7,5 y d ≤ 250 km → 4; M ≥ 7,0 y d ≤ 250 km
+→ 3; M ≥ 6,5 y d ≤ 150 km → 3; M ≥ 5,5 y d ≤ 100 km → 2; M ≥ 4,5 y d ≤ 50 km → 1.
+
+### Calibración con eventos reales
+
+El término `+2,2` y los umbrales se ajustaron contra estos casos
+(`tests/sismos-calibracion.unit.mjs`). Los niveles son una decisión de
+producto; no son un dictamen oficial.
+
+| Evento de referencia | M | Dist. | MMI estimada | Nivel |
+|---|---:|---:|---:|---:|
+| 1944 San Juan | 7,0 | 20 km | 8,2 | 4 |
+| 1977 Caucete (San Juan) | 7,4 | 90 km | 7,4 | 3 |
+| 2010 Chile (Mendoza) | 8,8 | 300 km | 8,0 | 4 |
+| 2006 Mendoza | 5,8 | 40 km | 6,0 | 2–3 |
+| M5,0 lejano (Córdoba) | 5,0 | 657 km | 1,3 | 0 |
+| M4,0 cercano | 4,0 | 30 km | 3,7 | 1 |
+| M6,0 a 200 km | 6,0 | 200 km | 4,3 | 1–2 |
+
+`percepcionSismo(mmi)` traduce la intensidad a "No sentido / Leve / Sentido /
+Fuerte / Muy fuerte" y viaja en la respuesta de la API como `percepcion`.
 
 > La atenuación es una aproximación empírica de trabajo para Sudamérica.
 > **No es un dictamen oficial de INPRES ni del SSN.** Los datos de origen sí
