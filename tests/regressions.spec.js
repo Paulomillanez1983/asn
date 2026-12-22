@@ -1,0 +1,130 @@
+import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try { localStorage.setItem('asn.intro', '1'); } catch (e) { }
+    window.__notifs = [];
+    try { Object.defineProperty(Notification, 'permission', { get: () => 'granted' }); } catch (e) { }
+    try {
+      ServiceWorkerRegistration.prototype.showNotification = function (title, options) {
+        window.__notifs.push({ title, body: (options && options.body) || '', tag: (options && options.tag) || '' });
+        return Promise.resolve();
+      };
+    } catch (e) { }
+  });
+});
+
+function abortExternal(route) {
+  const u = route.request().url();
+  const path = new URL(u).pathname;
+  if (u.includes('open-meteo.com') || u.includes('api.met.no') || /\/api\//.test(path)) return route.abort();
+  return route.continue();
+}
+
+async function seed(page, level = 0) {
+  await page.waitForTimeout(400);
+  await page.evaluate((lvl) => {
+    window.__origRefresh = window.__origRefresh || refresh;
+    refresh = async () => { };
+    const times = Array.from({ length: 12 }, (_, i) => `2026-10-19T${String(12 + i).padStart(2, '0')}:00`);
+    const hours = times.map(() => ({ p: 0, prob: 5, gust: 30, cl: 40 }));
+    const models = ['ecmwf_ifs025', 'gfs_seamless', 'icon_seamless', 'gem_seamless'].map(m => ({
+      m, l: lvl, rain: lvl >= 1, wind: false, hail: false, acc: 0, rate: 0, hours
+    }));
+    const d = {
+      level: lvl, votes: { rain: lvl >= 1 ? 4 : 0, wind: 0 },
+      ens: { n: 50, rain15: 0.5, gust60: 0.1 }, models, times,
+      current: { temperature_2m: 18, wind_gusts_10m: 30, weather_code: 1, precipitation: 0 },
+      snowHours: times.map(() => 0), snow3: 0, hailPossible: false, storm: false,
+      rainRate: 0, gustMax: 30,
+      sunrise: ['2026-10-19T06:33'], sunset: ['2026-10-19T19:31']
+    };
+    S.places = [{ id: 't1', label: 'Casa', addr: 'Test 123', kind: 'casa', lat: -31.29, lon: -64.3 }];
+    S.data = { t1: d };
+    S.track = {}; S.aseen = {}; S.busy = false; S.view = 'home'; S.rivers = { t1: [] };
+    paint();
+  }, level);
+}
+
+test('Ajustes → Quitar lugar borra el lugar y lo persiste', async ({ page }) => {
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+  await page.click('#menu');
+  await page.click('[data-open="settings"]');
+
+  await expect(page.locator('[data-del="t1"]')).toBeVisible();
+  await page.click('[data-del="t1"]');
+
+  const after = await page.evaluate(() => ({
+    n: S.places.length,
+    saved: JSON.parse(localStorage.getItem('asn.v1') || '{}').places || []
+  }));
+  expect(after.n).toBe(0);
+  expect(after.saved.length).toBe(0);
+
+  await page.reload();
+  await page.waitForTimeout(600);
+  const reloaded = await page.evaluate(() => JSON.parse(localStorage.getItem('asn.v1') || '{}').places || []);
+  expect(reloaded.length).toBe(0);
+});
+
+test('agregar lugar por búsqueda: el resultado se puede elegir', async ({ page }) => {
+  await page.route('**/*', route => {
+    const u = route.request().url();
+    const path = new URL(u).pathname;
+    if (path === '/api/geo') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          features: [{
+            properties: {
+              countrycode: 'AR', street: 'Av. Colón', housenumber: '1000',
+              district: 'Centro', city: 'Córdoba', state: 'Córdoba', type: 'house', name: 'Av. Colón'
+            },
+            geometry: { coordinates: [-64.19, -31.42] }
+          }]
+        })
+      });
+    }
+    return abortExternal(route);
+  });
+  await page.goto('/');
+  await seed(page, 0);
+  await page.evaluate(() => { S.places = []; S.data = {}; S.view = 'home'; paint(); });
+
+  await page.click('#startAdd');
+  await page.click('[data-kind="trabajo"]');
+  await page.fill('#q', 'Colón 1000');
+  await expect(page.locator('[data-pick]').first()).toBeVisible({ timeout: 5000 });
+  await page.click('[data-pick]');
+
+  await expect(page.locator('.hero')).toHaveCount(1);
+  const p = await page.evaluate(() => S.places[0]);
+  expect(await page.evaluate(() => S.places.length)).toBe(1);
+  expect(p.addr).toContain('Colón');
+  expect(p.lat).toBeCloseTo(-31.42, 2);
+  expect(p.kind).toBe('trabajo');
+});
+
+test('una consulta colgada no deja la app trabada en "actualizando"', async ({ page }) => {
+  await page.route('**/*', route => {
+    const u = route.request().url();
+    const path = new URL(u).pathname;
+    if (path === '/api/wx') return; // nunca responde: simula conexión colgada
+    return abortExternal(route);
+  });
+  await page.goto('/');
+  await seed(page, 0);
+
+  await page.evaluate(() => {
+    S.updated = 0;
+    S.busy = false;
+    window.__origRefresh();
+  });
+  await page.waitForTimeout(10500);
+  const st = await page.evaluate(() => ({ busy: S.busy, updated: S.updated }));
+  expect(st.busy).toBe(false);
+  expect(st.updated).toBeGreaterThan(0);
+});

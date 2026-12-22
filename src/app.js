@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 /* ===================== Configuración ===================== */
 const KINDS = [
@@ -55,12 +55,12 @@ function load() {
       label: p.label || p.name || 'Lugar',
       addr: p.addr || '',
       kind: p.kind || 'importante',
-      lat: p.lat,
-      lon: p.lon
+      lat: Number(p.lat),
+      lon: Number(p.lon)
     };
     if (typeof p.hydro === 'boolean') out.hydro = p.hydro;
     return out;
-  });
+  }).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
   S.feedback = Array.isArray(raw.feedback) ? raw.feedback : [];
   S.last = raw.last && typeof raw.last === 'object' ? raw.last : {};
   S.track = raw.track && typeof raw.track === 'object' ? raw.track : {};
@@ -89,6 +89,21 @@ function save() {
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
 
+/* Toda consulta de datos lleva tiempo límite. Antes una conexión colgada
+   dejaba a refresh() esperando para siempre, S.busy trabado y la app
+   "tildada" sin cargar. Con esto, a los 9 s la promesa rechaza y la app
+   sigue con el resto de las fuentes. */
+function fetchT(url, opts, ms = 9000) {
+  const o = Object.assign({}, opts || {});
+  const ctl = new AbortController();
+  const timer = setTimeout(() => { try { ctl.abort(); } catch (e) { } }, ms);
+  if (!o.signal) o.signal = ctl.signal;
+  else if (typeof AbortSignal !== 'undefined' && AbortSignal.any) {
+    try { o.signal = AbortSignal.any([o.signal, ctl.signal]); } catch (e) { }
+  }
+  return fetch(url, o).finally(() => clearTimeout(timer));
+}
+
 /* ===================== Voz ===================== */
 function pickVoice() {
   try {
@@ -108,7 +123,7 @@ function pingStats() {
     const prov = p && p.addr ? String(p.addr).split(',').pop().trim() : null;
     const ua = navigator.userAgent;
     const pf = /android/i.test(ua) ? 'android' : /iphone|ipad|ipod/i.test(ua) ? 'ios' : 'desktop';
-    fetch('/api/ping', {
+    fetchT('/api/ping', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ m: standalone ? 's' : 'w', p: prov, v: '4.0', pf })
@@ -187,7 +202,7 @@ function stormNow(p) {
 
 async function loadNowcast() {
   try {
-    const r = await fetch('/api/nowcast', { cache: 'no-store' });
+    const r = await fetchT('/api/nowcast', { cache: 'no-store' });
     if (!r.ok) return;
     S.nc = await r.json();
     paintNowcast();
@@ -393,7 +408,7 @@ function b64ToU8(s) {
 async function loadVapid() {
   if (pushKey) return pushKey;
   try {
-    const r = await fetch('/api/vapid', { cache: 'no-store' });
+    const r = await fetchT('/api/vapid', { cache: 'no-store' });
     if (!r.ok) return null;
     const j = await r.json();
     pushKey = j.key || null;
@@ -411,7 +426,7 @@ async function currentPush() {
 
 async function postSubscription(sub) {
   try {
-    const r = await fetch('/api/subscribe', {
+    const r = await fetchT('/api/subscribe', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -479,7 +494,7 @@ async function disablePush() {
   try {
     const sub = pushSub || await currentPush();
     if (sub) {
-      await fetch('/api/unsubscribe', {
+      await fetchT('/api/unsubscribe', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ endpoint: sub.endpoint })
@@ -497,7 +512,7 @@ async function testPush() {
   const sub = pushSub || await currentPush();
   if (!sub) { toast('Primero activá los avisos'); return; }
   try {
-    const r = await fetch('/api/test', {
+    const r = await fetchT('/api/test', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ endpoint: sub.endpoint })
@@ -874,7 +889,7 @@ function maxGust(d, hours) {
 
 /* ===================== Red: clima ===================== */
 async function fetchPlace(p) {
-  const r = await fetch('/api/wx?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
+  const r = await fetchT('/api/wx?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const j = await r.json();
   if (!j.hourly || !j.hourly.time) throw new Error('sin datos');
@@ -884,7 +899,7 @@ async function fetchPlace(p) {
 /* Hidrología: caudal (GloFAS) + estaciones INA, vía Worker */
 async function fetchRivers(p) {
   try {
-    const r = await fetch('/api/rivers?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
+    const r = await fetchT('/api/rivers?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
     if (!r.ok) return [];
     const j = await r.json();
     return Array.isArray(j) ? j : [];
@@ -893,7 +908,7 @@ async function fetchRivers(p) {
 
 async function fetchHydro(p) {
   try {
-    const r = await fetch('/api/hydro?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
+    const r = await fetchT('/api/hydro?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
     if (!r.ok) return { error: true };
     const j = await r.json();
     if (j && j.error) return { error: true };
@@ -907,7 +922,7 @@ async function fetchBrasil(p) {
   /* Solo para lugares de la cuenca del Paraná: el dato es de Brasil. */
   if (!(p.lat < -26.5 && p.lon > -59)) return null;
   try {
-    const r = await fetch('/api/brasil', { cache: 'no-store' });
+    const r = await fetchT('/api/brasil', { cache: 'no-store' });
     if (!r.ok) return null;
     const j = await r.json();
     return j && j.ok ? j : null;
@@ -919,7 +934,7 @@ async function fetchBrasil(p) {
 /* Dictamen: cada fuente vota y el motor solo concluye si coinciden. */
 async function fetchDictamen(p) {
   try {
-    const r = await fetch('/api/dictamen?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
+    const r = await fetchT('/api/dictamen?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
     if (!r.ok) return null;
     const j = await r.json();
     if (!j || j.error) return null;
@@ -933,7 +948,7 @@ async function fetchDictamen(p) {
    cuánta agua cayó y cuántos pluviómetros la sostienen. */
 async function fetchCuenca(p) {
   try {
-    const r = await fetch('/api/cuenca?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
+    const r = await fetchT('/api/cuenca?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
     if (!r.ok) return null;
     const j = await r.json();
     if (!j || j.error) return null;
@@ -947,7 +962,7 @@ async function fetchCuenca(p) {
    no se interpreta como "no hubo sismos". */
 async function fetchSismos(p) {
   try {
-    const r = await fetch('/api/sismos?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
+    const r = await fetchT('/api/sismos?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
     if (!r.ok) return null;
     const j = await r.json();
     if (!j || j.ok === false) return null;
@@ -959,7 +974,7 @@ async function fetchSismos(p) {
 
 /* Amanecer y atardecer (pedido aparte, sin modelos) */
 async function fetchSun(p) {
-  const r = await fetch('/api/sun?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
+  const r = await fetchT('/api/sun?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
   if (!r.ok) throw new Error('sun HTTP ' + r.status);
   const j = await r.json();
   return j.daily || null;
@@ -967,7 +982,7 @@ async function fetchSun(p) {
 
 /* Segunda fuente independiente: MET Norway (sin clave, CORS abierto) */
 async function fetchMetno(p) {
-  const r = await fetch('/api/met?lat=' + encodeURIComponent(p.lat) + '&lon=' + encodeURIComponent(p.lon), { cache: 'no-store' });
+  const r = await fetchT('/api/met?lat=' + encodeURIComponent(p.lat) + '&lon=' + encodeURIComponent(p.lon), { cache: 'no-store' });
   if (!r.ok) throw new Error('metno HTTP ' + r.status);
   const j = await r.json();
   const series = (j.properties && j.properties.timeseries) || [];
@@ -1025,7 +1040,7 @@ async function fetchEnsemble(p) {
   if (ENS_WAIT.has(k)) return ENS_WAIT.get(k);
 
   const job = (async () => {
-    const r = await fetch('/api/ens?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
+    const r = await fetchT('/api/ens?lat=' + p.lat + '&lon=' + p.lon, { cache: 'no-store' });
     if (!r.ok) {
       const err = new Error('HTTP ' + r.status);
       ENS_CACHE.set(k, { at: Date.now(), hourly: c && c.hourly, hourlyAt: c && c.hourlyAt, err });
@@ -1048,7 +1063,7 @@ let nominatimLast = 0;
 
 async function geoPhoton(term, sig) {
   const q = /c[oó]rdoba/i.test(term) ? term : term + ', Córdoba, Argentina';
-  const r = await fetch('/api/geo?kind=photon&q=' + encodeURIComponent(q), { signal: sig });
+  const r = await fetchT('/api/geo?kind=photon&q=' + encodeURIComponent(q), { signal: sig });
   if (!r.ok) return [];
   const j = await r.json();
   return (j.features || [])
@@ -1070,7 +1085,7 @@ async function geoNominatim(term, sig) {
   const wait = 1100 - (Date.now() - nominatimLast);
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
   nominatimLast = Date.now();
-  const r = await fetch('/api/geo?kind=nominatim&q=' + encodeURIComponent(term), { signal: sig });
+  const r = await fetchT('/api/geo?kind=nominatim&q=' + encodeURIComponent(term), { signal: sig });
   if (!r.ok) return [];
   const j = await r.json();
   return (Array.isArray(j) ? j : []).map(o => {
@@ -1083,7 +1098,7 @@ async function geoNominatim(term, sig) {
 }
 
 async function geoOpenMeteo(term, sig) {
-  const r = await fetch('/api/geo?kind=om&q=' + encodeURIComponent(term), { signal: sig });
+  const r = await fetchT('/api/geo?kind=om&q=' + encodeURIComponent(term), { signal: sig });
   if (!r.ok) return [];
   const j = await r.json();
   return (j.results || []).map(x => ({
@@ -1136,70 +1151,92 @@ async function refresh() {
   if (S.busy) return;
   S.busy = true;
   paint();
+  let ok = 0;
+  try {
   loadNowcast();
   pingStats();
-  const results = await Promise.allSettled(S.places.map(async p => {
-    const [det, ens, met, sun, hyd, cue, bra, dic, sis] = await Promise.allSettled([
-      fetchPlace(p), fetchEnsemble(p), fetchMetno(p), fetchSun(p), fetchHydro(p), fetchCuenca(p), fetchBrasil(p), fetchDictamen(p), fetchSismos(p)
-    ]);
-    return {
-      det: det.status === 'fulfilled' ? det.value : null,
-      ens: ens.status === 'fulfilled' ? ensembleRisk(ens.value) : null,
-      met: met.status === 'fulfilled' ? met.value : null,
-      sun: sun.status === 'fulfilled' ? sun.value : null,
-      hyd: hyd.status === 'fulfilled' ? hyd.value : null,
-      cue: cue.status === 'fulfilled' ? cue.value : null,
-      brasil: bra.status === 'fulfilled' ? bra.value : null,
-      dic: dic.status === 'fulfilled' ? dic.value : null,
-      sis: sis.status === 'fulfilled' ? sis.value : null,
-      err: det.status !== 'fulfilled' ? det.reason : null
-    };
-  }));
+  /* Fase 1: solo clima y ensemble. Antes la tarjeta esperaba a que contestaran
+     ríos, cuenca y sismos (hasta 9 s) y parecía que la app no cargaba. */
+  const base = await Promise.allSettled(S.places.map(p =>
+    Promise.allSettled([fetchPlace(p), fetchEnsemble(p), fetchMetno(p)])
+  ));
 
-  let ok = 0;
   S.places.forEach((p, i) => {
-    const res = results[i];
-    const r = res.status === 'fulfilled' ? res.value : null;
-
-    if (r && r.det) {
-      const agg = aggregate(r.det.hourly, r.ens);
-      agg.times = r.det.hourly.time;
-      agg.current = r.det.current;
-      /* d.wx se leía en media app pero nunca se asignaba: por eso no había
-         temperatura y el control de "está lloviendo ahora" no se ejecutaba. */
-      agg.wx = { hourly: r.det.hourly, current: r.det.current, daily: r.det.daily || null };
-      agg.sunrise = (r.sun && r.sun.sunrise) || (r.det.daily && r.det.daily.sunrise) || null;
-      agg.sunset = (r.sun && r.sun.sunset) || (r.det.daily && r.det.daily.sunset) || null;
-      agg.met = r.met;
-      /* si el río no se pudo leer, se dice: nunca se muestra "tranquilo" sin dato */
-      agg.hydroErr = !!(r.hyd && r.hyd.error);
-      agg.hydro = r.hyd && !r.hyd.error ? r.hyd : null;
-      agg.cuenca = r.cue && r.cue.ok ? r.cue : null;
-      agg.dict = r.dic && r.dic.ok ? r.dic : null;
-      agg.brasil = r.brasil && r.brasil.ok ? r.brasil : null;
-      agg.quake = r.sis && r.sis.ok ? r.sis : null;
+    try {
+      const pack = base[i] && base[i].status === 'fulfilled' ? base[i].value : null;
+      const val = k => pack && pack[k] && pack[k].status === 'fulfilled' ? pack[k].value : null;
+      const det = val(0), ensRaw = val(1), met = val(2);
+      const ens = ensRaw ? ensembleRisk(ensRaw) : null;
+      let agg = null;
+      if (det && det.hourly && det.hourly.time) {
+        agg = aggregate(det.hourly, ens);
+        agg.times = det.hourly.time;
+        agg.current = det.current;
+        /* d.wx se leía en media app pero nunca se asignaba: por eso no había
+           temperatura y el control de "está lloviendo ahora" no se ejecutaba. */
+        agg.wx = { hourly: det.hourly, current: det.current, daily: det.daily || null };
+        agg.sunrise = (det.daily && det.daily.sunrise) || null;
+        agg.sunset = (det.daily && det.daily.sunset) || null;
+        agg.met = met;
+        agg.hydroErr = false;
+        agg.hydroPending = true;
+        agg.hydro = null; agg.cuenca = null; agg.dict = null; agg.brasil = null; agg.quake = null;
+      } else if (met) {
+        agg = aggFromMet(met);
+      }
+      if (!agg) {
+        S.data[p.id] = Object.assign(S.data[p.id] || {}, { error: true });
+        return;
+      }
       applyLearning(p, agg);
       S.data[p.id] = agg;
       ok++;
       trackAlert(p, agg);
       checkAlert(p, agg);
-      checkExtraAlerts(p, agg);
-    } else if (r && r.met) {
-      /* Open-Meteo caído: seguimos con MET Norway como respaldo */
-      const agg = aggFromMet(r.met);
-      S.data[p.id] = agg;
-      ok++;
-      trackAlert(p, agg);
-      checkAlert(p, agg);
-      checkExtraAlerts(p, agg);
-    } else {
+
+      /* Fase 2: fuentes lentas (sol, río, cuenca, Brasil, dictamen, sismo).
+         Cada lugar se actualiza solo cuando termina la suya; nunca bloquea
+         la primera pintura ni el resto de los lugares. */
+      Promise.allSettled([fetchSun(p), fetchHydro(p), fetchCuenca(p), fetchBrasil(p), fetchDictamen(p), fetchSismos(p)])
+        .then(res => {
+          const cur = S.data[p.id];
+          if (!cur || cur !== agg) return;
+          const v = k => res[k] && res[k].status === 'fulfilled' ? res[k].value : null;
+          const sun = v(0), hyd = v(1), cue = v(2), bra = v(3), dic = v(4), sis = v(5);
+          cur.hydroPending = false;
+          if (sun && sun.sunrise) cur.sunrise = sun.sunrise;
+          if (sun && sun.sunset) cur.sunset = sun.sunset;
+          /* si el río no se pudo leer, se dice: nunca se muestra "tranquilo" sin dato */
+          cur.hydroErr = !!(hyd && hyd.error);
+          cur.hydro = hyd && !hyd.error ? hyd : null;
+          cur.cuenca = cue && cue.ok ? cue : null;
+          cur.dict = dic && dic.ok ? dic : null;
+          cur.brasil = bra && bra.ok ? bra : null;
+          cur.quake = sis && sis.ok ? sis : null;
+          applyLearning(p, cur);
+          checkAlert(p, cur);
+          checkExtraAlerts(p, cur);
+          save();
+          if (!document.hidden && (S.view === 'home' || S.view === 'settings')) {
+            try { paint(); } catch (e3) { console.error('ASN paint aux', e3); }
+          }
+        })
+        .catch(e2 => console.error('ASN aux', p && p.id, e2));
+    } catch (e) {
+      console.error('ASN lugar', p && p.id, e);
       S.data[p.id] = Object.assign(S.data[p.id] || {}, { error: true });
     }
   });
   S.updated = Date.now();
-  S.busy = false;
   save();
   paint();
+  } catch (e) {
+    console.error('ASN refresh', e);
+  } finally {
+    /* pase lo que pase, el estado "actualizando" se libera */
+    S.busy = false;
+    try { paint(); } catch (e2) { console.error('ASN paint', e2); }
+  }
 
   /* ríos con nombre cerca de cada lugar (consulta pesada, se cachea 7 días) */
   S.places.forEach(p => {
@@ -1208,7 +1245,7 @@ async function refresh() {
     fetchRivers(p).then(list => {
       S.rivers[p.id] = list;
       if (list.length && S.view === 'home') paint();
-    });
+    }).catch(() => { });
   });
   if (!ok && S.places.length) toast('No pudimos actualizar. Fijate la conexión.');
 }
@@ -1494,7 +1531,16 @@ function viewHome() {
   if (loading) {
     body = '<div class="skel hero-sk"></div><div class="skel hero-sk" style="height:140px"></div>';
   } else {
-    body = '<div class="rail">' + ordered.map(heroHtml).join('') + '</div>' +
+    body = '<div class="rail">' + ordered.map(p => {
+      try { return heroHtml(p); }
+      catch (e) {
+        console.error('ASN tarjeta', p && p.id, e);
+        return `<section class="hero"><div class="main"><div class="emoji">⚠️</div><div>` +
+          `<div class="title">No pudimos dibujar ${esc(p.label || 'este lugar')}</div>` +
+          `<div class="line">El resto de la app sigue funcionando. Probá editar o quitar este lugar en Ajustes.</div>` +
+          `</div></div></section>`;
+      }
+    }).join('') + '</div>' +
       (ordered.length > 1
         ? '<div class="raildots">' + ordered.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('') + '</div>'
         : '');
@@ -1833,7 +1879,8 @@ function heroHtml(p) {
     ${p.addr ? `<div class="addr">${esc(p.addr)}</div>` : ''}
     ${!hyLvl && d.hydroErr ? `<div class="hywarn">⚠ No pudimos leer el nivel del río. ${d.sinDato ? '' : 'El clima está tranquilo; '}del río no tenemos dato ahora.</div>` : ''}
     ${!hyLvl && d.hydro && !d.hydro.now && !d.hydroErr ? `<div class="addr" style="color:#8fa3c0">${esc(d.hydro.river || 'Río cerca')} · sin medición automática</div>` : ''}
-    ${!hyLvl && !d.hydroErr && !d.hydro ? `<div class="addr" style="color:#8fa3c0">Sin río ni arroyo cerca: esto es solo clima.</div>` : ''}
+    ${!hyLvl && !d.hydroErr && d.hydroPending ? `<div class="addr" style="color:#8fa3c0">Consultando ríos y arroyos cercanos…</div>` : ''}
+    ${!hyLvl && !d.hydroErr && !d.hydro && !d.hydroPending ? `<div class="addr" style="color:#8fa3c0">Sin río ni arroyo cerca: esto es solo clima.</div>` : ''}
 
     <div class="main">
       <div class="emoji">${info.emoji}</div>
@@ -2111,7 +2158,7 @@ function getPosition() {
 
 async function reverseName(lat, lon) {
   try {
-    const r = await fetch('/api/rev?lat=' + lat + '&lon=' + lon, { cache: 'no-store' });
+    const r = await fetchT('/api/rev?lat=' + lat + '&lon=' + lon, { cache: 'no-store' });
     if (!r.ok) return '';
     const j = await r.json();
     const a = j.address || {};
@@ -2924,7 +2971,7 @@ async function checkHealth() {
   if (Date.now() - healthAt < 30 * 60 * 1000) return;
   healthAt = Date.now();
   try {
-    const r = await fetch('/api/health', { cache: 'no-store' });
+    const r = await fetchT('/api/health', { cache: 'no-store' });
     if (!r.ok) return;
     const j = await r.json();
     const antes = S.healthBad;
@@ -2943,7 +2990,7 @@ async function postRating(n) {
   save();
   paint();
   try {
-    const r = await fetch('/api/rate', {
+    const r = await fetchT('/api/rate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ endpoint: dev, stars: n })
@@ -2961,7 +3008,7 @@ async function loadMetrics(force) {
   metricsAt = Date.now();
   try {
     const q = S.ownerKey ? '?k=' + encodeURIComponent(S.ownerKey) : '';
-    const r = await fetch('/api/metrics' + q, { cache: 'no-store' });
+    const r = await fetchT('/api/metrics' + q, { cache: 'no-store' });
     if (!r.ok) return;
     const j = await r.json();
     S.metricsPub = j.publico || null;
@@ -3013,7 +3060,7 @@ async function pingUse() {
   if (Date.now() - useAt < 6 * 3600 * 1000) return;
   useAt = Date.now();
   try {
-    await fetch('/api/use', {
+    await fetchT('/api/use', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ device: S.deviceId, prov: provinceOf(S.places.find(x => ((x.addr || '').split(',').length > 1)) || S.places[0]) })
@@ -3082,7 +3129,7 @@ function answerAsk(a, btn) {
 /* Cruza el reporte del usuario con el radar de RainViewer (tiles con CORS) */
 async function radarCheck(p) {
   try {
-    const meta = await fetch('/api/radar', { cache: 'no-store' }).then(r => r.json());
+    const meta = await fetchT('/api/radar', { cache: 'no-store' }).then(r => r.json());
     const past = meta && meta.radar && meta.radar.past;
     if (!past || !past.length) return 'unknown';
     const frame = past[past.length - 1];
@@ -3336,7 +3383,7 @@ document.addEventListener('click', ev => {
      existia y NINGUN clic de la app funcionaba. */
   /* la lista tiene que incluir TODOS los atributos accionables: si falta uno,
      closest() devuelve el contenedor con id y el botón no hace nada */
-  const t = ev.target.closest ? ev.target.closest('[id],[data-k],[data-close],[data-closeask],[data-closeedit],[data-closegif],[data-edit],[data-ekind],[data-askans],[data-rate],[data-dismiss],[data-share],[data-geo],[data-travel],[data-gif]') : null;
+  const t = ev.target.closest ? ev.target.closest('[id],[data-k],[data-close],[data-closeask],[data-closeedit],[data-closegif],[data-closemenu],[data-closesupport],[data-edit],[data-ekind],[data-askans],[data-rate],[data-dismiss],[data-share],[data-geo],[data-travel],[data-gif],[data-del],[data-pick],[data-ask],[data-ans],[data-kind],[data-wind],[data-phen],[data-hydro],[data-open]') : null;
   if (!t) return;
 
   if (t.id === 'shareApp') { shareApp(); return; }
@@ -3515,7 +3562,7 @@ document.addEventListener('click', ev => {
   if (t.id === 'wipe') {
     if (confirm('¿Borrar tus lugares y respuestas de este teléfono?')) {
       localStorage.removeItem(KEY);
-      S.places = []; S.feedback = []; S.last = {}; S.data = {}; S.view = 'home';
+      S.places = []; S.feedback = []; S.last = {}; S.data = {}; S.rivers = {}; S.track = {}; S.aseen = {}; S.view = 'home';
       paint();
     }
     return;
@@ -3527,9 +3574,13 @@ document.addEventListener('click', ev => {
   }
   if (t.hasAttribute('data-del')) {
     const id = t.getAttribute('data-del');
+    const quitado = S.places.find(p => p.id === id);
     S.places = S.places.filter(p => p.id !== id);
-    delete S.data[id]; delete S.last[id];
-    save(); paint(); syncPush(); return;
+    delete S.data[id]; delete S.last[id]; delete S.rivers[id]; delete S.track[id];
+    delete S.aseen[id + ':crecida']; delete S.aseen[id + ':sismo'];
+    save(); paint(); syncPush();
+    toast((quitado ? quitado.label : 'Lugar') + ' quitado');
+    return;
   }
   if (t.hasAttribute('data-ask')) {
     const id = t.getAttribute('data-ask');
@@ -3572,8 +3623,21 @@ function openAdd() {
 
 /* ===================== Inicio ===================== */
 function init() {
-  load();
-  paint();
+  try {
+    load();
+    paint();
+  } catch (e) {
+    console.error('ASN init', e);
+    window.__asnErr = String((e && e.message) || e);
+    window.__asnBooted = true;
+    const v = document.getElementById('view');
+    if (v) v.innerHTML = '<div class="card" style="margin-top:18px"><b>No pudimos iniciar ASN</b>' +
+      '<p class="hint" style="margin-top:6px;color:#fca5a5">' + esc(String((e && e.message) || e)) + '</p>' +
+      '<button id="reloadBtn" style="margin-top:12px">Recargar</button></div>';
+    const rb = document.getElementById('reloadBtn');
+    if (rb) rb.addEventListener('click', () => location.reload());
+    return;
+  }
   if (S.places.length) refresh();
 
   window.addEventListener('beforeinstallprompt', e => {

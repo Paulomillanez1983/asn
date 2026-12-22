@@ -1,9 +1,12 @@
-const CACHE = 'asn-v112';
-const SHELL = ['./', 'index.html', 'app.js?v=112', 'manifest.json', 'icon-192.png?v=4', 'icon-512.png?v=4',
+const CACHE = 'asn-v113';
+const SHELL = ['./', 'index.html', 'app.js?v=113', 'manifest.json', 'icon-192.png?v=4', 'icon-512.png?v=4',
   'notif-96.png', 'notif-192.png', 'logo-mark.svg?v=5'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  /* add() individual: si un ícono falta, el service worker igual se instala */
+  e.waitUntil(caches.open(CACHE)
+    .then(c => Promise.allSettled(SHELL.map(u => c.add(u))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -13,6 +16,12 @@ self.addEventListener('activate', e => {
       .then(() => self.clients.claim())
   );
 });
+
+function fetchTimeout(req, ms) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => { try { ctl.abort(); } catch (err) { } }, ms || 6000);
+  return fetch(req, { signal: ctl.signal }).finally(() => clearTimeout(timer));
+}
 
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -26,7 +35,7 @@ self.addEventListener('fetch', e => {
 
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req).then(r => {
+      fetchTimeout(req, 6000).then(r => {
         caches.open(CACHE).then(c => c.put('index.html', r.clone()));
         return r;
       }).catch(() => caches.match('index.html').then(r => r || caches.match('./')))
@@ -37,10 +46,10 @@ self.addEventListener('fetch', e => {
   if (sameOrigin) {
     // red primero (c?digo siempre al d?a), cach? como respaldo sin conexi?n
     e.respondWith(
-      fetch(req).then(r => {
+      fetchTimeout(req, 6000).then(r => {
         if (r.ok) caches.open(CACHE).then(c => c.put(req, r.clone()));
         return r;
-      }).catch(() => caches.match(req))
+      }).catch(() => caches.match(req).then(r => r || new Response('', { status: 504 })))
     );
   }
 });
