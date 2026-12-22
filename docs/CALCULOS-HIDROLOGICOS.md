@@ -34,14 +34,14 @@ Generado por `npm run hidrologia` el 2026-12-22.
 
 | Canal | L km | Q m³/s | Tirante m | Área m² | R m | v m/s | c m/s | Tiempo total h | Llegada al final |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 0.025 | 38 | 18 | 1,5 | 21,1 | 1,2 | 0,8 | 1,4 | 7,4 | Estación Juárez Celman · 7,0 h |
-| 0.025 | 33 | 14 | 1,4 | 16,4 | 1,1 | 0,8 | 1,4 | 6,5 | Río Primero · 4,9 h |
-| 0.024 | 46 | 8 | 1,0 | 8,9 | 0,8 | 0,9 | 1,5 | 8,5 | Cruz del Eje · 8,5 h |
-| 0.024 | 28 | 6 | 0,9 | 6,4 | 0,7 | 0,9 | 1,6 | 5,0 | Cruz del Eje · 3,2 h |
-| 0.025 | 40 | 10 | 1,2 | 11,6 | 0,9 | 0,9 | 1,4 | 7,7 | Villa María · 7,7 h |
-| 0.025 | 32 | 7 | 1,0 | 8,6 | 0,8 | 0,8 | 1,4 | 6,5 | Carnerillo · 6,5 h |
-| 0.025 | 52 | 12 | 1,3 | 14,5 | 1,1 | 0,8 | 1,4 | 10,5 | Río Segundo · 10,5 h |
-| 0.026 | 14 | 4 | 0,7 | 4,3 | 0,6 | 0,9 | 1,6 | 2,5 | Desembocadura Suquía · 2,5 h |
+| Canal Maestro Norte (Sistema Río Primero) | 38 | 18 | 1,5 | 21,1 | 1,2 | 0,8 | 1,4 | 7,4 | Estación Juárez Celman · 7,0 h |
+| Canal Maestro Sur (Sistema Río Primero) | 33 | 14 | 1,4 | 16,4 | 1,1 | 0,8 | 1,4 | 6,5 | Río Primero · 4,9 h |
+| Canal Maestro Pichanas (Margen Izquierda) | 46 | 8 | 1,0 | 8,9 | 0,8 | 0,9 | 1,5 | 8,5 | Cruz del Eje · 8,5 h |
+| Canal Maestro Cruz del Eje | 28 | 6 | 0,9 | 6,4 | 0,7 | 0,9 | 1,6 | 5,0 | Cruz del Eje · 3,2 h |
+| Canal Maestro Tala (Sistema Río Tercero) | 40 | 10 | 1,2 | 11,6 | 0,9 | 0,9 | 1,4 | 7,7 | Villa María · 7,7 h |
+| Canal Maestro Carnerillo (Sistema Río Cuarto) | 32 | 7 | 1,0 | 8,6 | 0,8 | 0,8 | 1,4 | 6,5 | Carnerillo · 6,5 h |
+| Canal Maestro Xanaes (Sistema Río Segundo) | 52 | 12 | 1,3 | 14,5 | 1,1 | 0,8 | 1,4 | 10,5 | Río Segundo · 10,5 h |
+| Canal La Cañada (Córdoba capital) | 14 | 4 | 0,7 | 4,3 | 0,6 | 0,9 | 1,6 | 2,5 | Desembocadura Suquía · 2,5 h |
 
 ## 3. Cómo leer
 

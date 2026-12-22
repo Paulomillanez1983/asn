@@ -470,7 +470,7 @@ export function calcularCanal(canal, opts = {}) {
   }
 
   return {
-    canal: { id: canal.id, n: canal.n, tipo: canal.tipo || 'canal', L_km: L, S },
+    canal: { id: canal.id, n: canal.nombre || canal.n, tipo: canal.tipo || 'canal', L_km: L, S },
     seccion: { b: canal.b, z: canal.z, n: canal.n },
     caudal_m3s: Q,
     tirante_normal_m: redondear(hidr.y, 2),

@@ -62,7 +62,8 @@ test('todas las cuencas de Córdoba tienen parámetros de nivel', () => {
 test('todos los canales maestros tienen geometría hidráulica', () => {
   assert.ok(CANALES.length >= 8);
   for (const c of CANALES) {
-    assert.ok(c.id && c.n && c.b > 0 && c.z > 0 && c.n && c.S > 0);
+    assert.ok(c.id && c.nombre && c.b > 0 && c.z > 0 && c.n && c.S > 0);
+    assert.equal(typeof c.n, 'number', 'n de Manning numérico en ' + c.id);
     assert.ok(c.L_km > 0 && c.Q_design > 0);
     assert.ok(Array.isArray(c.checkpoints) && c.checkpoints.length >= 2);
     assert.ok(cuencaPorId(c.cuenca), 'cuenca inexistente para canal ' + c.id);

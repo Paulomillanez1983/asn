@@ -452,7 +452,7 @@ export const CUENCAS = [...CORDOBA, ...NACIONALES].map(normalizarAnillos);
 export const CANALES = [
   {
     id: 'cm-norte',
-    n: 'Canal Maestro Norte (Sistema Río Primero)',
+    nombre: 'Canal Maestro Norte (Sistema Río Primero)',
     tipo: 'canal',
     cuenca: 'suquia',
     L_km: 38,
@@ -467,7 +467,7 @@ export const CANALES = [
   },
   {
     id: 'cm-sur',
-    n: 'Canal Maestro Sur (Sistema Río Primero)',
+    nombre: 'Canal Maestro Sur (Sistema Río Primero)',
     tipo: 'canal',
     cuenca: 'suquia',
     L_km: 33,
@@ -481,7 +481,7 @@ export const CANALES = [
   },
   {
     id: 'cm-pichanas',
-    n: 'Canal Maestro Pichanas (Margen Izquierda)',
+    nombre: 'Canal Maestro Pichanas (Margen Izquierda)',
     tipo: 'canal',
     cuenca: 'pichanas',
     L_km: 46,
@@ -496,7 +496,7 @@ export const CANALES = [
   },
   {
     id: 'cm-cruz-del-eje',
-    n: 'Canal Maestro Cruz del Eje',
+    nombre: 'Canal Maestro Cruz del Eje',
     tipo: 'canal',
     cuenca: 'cruzdel_eje',
     L_km: 28,
@@ -510,7 +510,7 @@ export const CANALES = [
   },
   {
     id: 'cm-tala',
-    n: 'Canal Maestro Tala (Sistema Río Tercero)',
+    nombre: 'Canal Maestro Tala (Sistema Río Tercero)',
     tipo: 'canal',
     cuenca: 'ctalamochita',
     L_km: 40,
@@ -525,7 +525,7 @@ export const CANALES = [
   },
   {
     id: 'cm-carnerillo',
-    n: 'Canal Maestro Carnerillo (Sistema Río Cuarto)',
+    nombre: 'Canal Maestro Carnerillo (Sistema Río Cuarto)',
     tipo: 'canal',
     cuenca: 'chocancharava',
     L_km: 32,
@@ -539,7 +539,7 @@ export const CANALES = [
   },
   {
     id: 'cm-xanaes',
-    n: 'Canal Maestro Xanaes (Sistema Río Segundo)',
+    nombre: 'Canal Maestro Xanaes (Sistema Río Segundo)',
     tipo: 'canal',
     cuenca: 'xanaes',
     L_km: 52,
@@ -554,7 +554,7 @@ export const CANALES = [
   },
   {
     id: 'canal-la-canada',
-    n: 'Canal La Cañada (Córdoba capital)',
+    nombre: 'Canal La Cañada (Córdoba capital)',
     tipo: 'canal',
     cuenca: 'suquia',
     L_km: 14,
@@ -577,3 +577,5 @@ export function cuencaPorId(id) {
 export function canalPorId(id) {
   return CANALES.find(c => c.id === id) || null;
 }
+
+
