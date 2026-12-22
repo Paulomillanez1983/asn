@@ -5,6 +5,9 @@ sismos; se incorporó junto con el aviso correspondiente.
 
 ## Fuente
 
+- **EMSC** — feed público GeoJSON de `seismicportal.eu` (últimos 7 días,
+  M≥2,5, caja regional). Se combina con USGS y se deduplica por ventana de
+  2 minutos y posición redondeada para no repetir el mismo sismo.
 - **USGS** — Feeds públicos GeoJSON, sin clave:
   - `summary/2.5_day.geojson` (sismos recientes, mundo)
   - `summary/4.5_week.geojson` (sismos significativos de la semana)

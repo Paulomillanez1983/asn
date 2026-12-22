@@ -80,3 +80,28 @@ test('un sismo lejano no genera alerta', () => {
   assert.equal(r.level, 0);
   assert.equal(r.evento, null);
 });
+
+import { parseEmsc, leerSismos, emscUrl } from '../worker/sismos.js';
+
+test('parseEmsc normaliza eventos de EMSC', () => {
+  const json = { features: [{ properties: { unid: 'e1', mag: 4.5, flynn_region: 'CÓRDOBA, ARGENTINA', time: '2026-12-10T15:00:00Z', lat: -31.4, lon: -64.2, depth: 12 }, geometry: { coordinates: [-64.2, -31.4, 12] } }] };
+  const ev = parseEmsc(json)[0];
+  assert.equal(ev.id, 'e1');
+  assert.equal(ev.mag, 4.5);
+  assert.equal(ev.place, 'CÓRDOBA, ARGENTINA');
+  assert.equal(ev.depthKm, 12);
+  assert.equal(ev.fuente, 'EMSC');
+  assert.ok(ev.time > 0);
+});
+
+test('leerSismos combina USGS + EMSC y deduplica el mismo sismo', async () => {
+  const t = Date.UTC(2026, 11, 22, 6, 0, 0);
+  const usgs = { features: [{ id: 'u1', properties: { mag: 4.5, place: 'Córdoba, Argentina', time: t, url: 'https://example.org/u1' }, geometry: { coordinates: [-64.2, -31.4, 10] } }] };
+  const emsc = { features: [{ properties: { unid: 'e1', mag: 4.6, flynn_region: 'CÓRDOBA, ARGENTINA', time: new Date(t + 1000).toISOString(), lat: -31.41, lon: -64.19, depth: 10 } }] };
+  const fetchImpl = async u => ({ ok: true, json: async () => (u.includes('seismicportal') ? emsc : usgs) });
+  const r = await leerSismos({ fetchImpl });
+  assert.equal(r.ok, true);
+  assert.equal(r.eventos.length, 1, 'el mismo sismo no debe duplicarse');
+  assert.equal(r.eventos[0].id, 'u1');
+  assert.match(emscUrl(t), /seismicportal\.eu/);
+});

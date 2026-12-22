@@ -161,6 +161,7 @@ test('/api/cuenca en Costa Azul usa la subcuenca y trae pronóstico de suelo', a
   expect(j.cuenca.nombre).toContain('Anisacate');
   expect(j.pronostico === null || typeof j.pronostico === 'object').toBe(true);
   expect(j.detalle.pasos.some(p => p.n === 'Costa Azul')).toBe(true);
+  expect(j.umbrales_lluvia).toEqual([37, 52, 61, 74]);
 });
 
 test('estado de riesgo para todas las cuencas y subcuencas', async ({ request }) => {

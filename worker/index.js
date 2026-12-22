@@ -13,6 +13,7 @@ import { leerSismos, resumenSismos } from './sismos.js';
 import { crearCodigo, verificarCodigo } from './licencias.js';
 import { pronosticoCuenca, evaluarAlertaCuenca, nivelPorLluvia } from './pronostico-cuenca.js';
 import { relieveCuenca, relieveBatch } from './relieve.js';
+import { UMBRALES_LLUVIA } from './umbrales-datos.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -2438,6 +2439,7 @@ async function cuencaFor(env, lat, lon) {
     } : null,
     alerta_prevista: alertaPrev,
     relieve: rel,
+    umbrales_lluvia: UMBRALES_LLUVIA[c.id] ? UMBRALES_LLUVIA[c.id].umbrales : null,
     edadMin,
     motivo: fuenteOk ? null : (errorFuente || 'fuente no disponible'),
     texto,

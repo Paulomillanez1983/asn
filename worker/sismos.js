@@ -110,6 +110,34 @@ export function parseUsgs(json) {
   return out;
 }
 
+/** Normaliza un GeoJSON de EMSC (seismicportal.eu) a la misma forma plana. */
+export function parseEmsc(json) {
+  const feats = (json && json.features) || [];
+  const out = [];
+  for (const f of feats) {
+    const p = f && f.properties;
+    if (!p) continue;
+    const g = f.geometry && f.geometry.coordinates;
+    const lon = Number(p.lon != null ? p.lon : (g && g[0]));
+    const lat = Number(p.lat != null ? p.lat : (g && g[1]));
+    const mag = Number(p.mag);
+    if (![lat, lon, mag].every(Number.isFinite)) continue;
+    out.push({
+      id: p.unid || p.source_id || null,
+      mag,
+      place: p.flynn_region || p.region || 'Sismo',
+      time: p.time ? Date.parse(p.time) : null,
+      lat, lon,
+      depthKm: Number.isFinite(Number(p.depth)) ? Number(p.depth) : null,
+      url: null,
+      title: null,
+      tsunami: false,
+      fuente: 'EMSC'
+    });
+  }
+  return out;
+}
+
 export function dentroDeArgentina(ev) {
   const c = CAJA_ARGENTINA;
   return !!ev && ev.lat >= c.latMin && ev.lat <= c.latMax &&
@@ -176,28 +204,42 @@ export const USGS_FEEDS = [
   'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson'
 ];
 
+/** Feed público de EMSC (seismicportal.eu) para la región argentina, últimos 7 días. */
+export function emscUrl(nowMs = Date.now()) {
+  const end = new Date(nowMs).toISOString().slice(0, 10);
+  const start = new Date(nowMs - 7 * 86400000).toISOString().slice(0, 10);
+  return 'https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=100' +
+    '&starttime=' + start + '&endtime=' + end + '&minmagnitude=2.5' +
+    '&minlatitude=-56.5&maxlatitude=-21&minlongitude=-75.5&maxlongitude=-51.5';
+}
+
 export async function leerSismos({ fetchImpl = fetch, timeoutMs = 8000 } = {}) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const results = await Promise.allSettled(USGS_FEEDS.map(u =>
+    const urls = [...USGS_FEEDS, emscUrl()];
+    const results = await Promise.allSettled(urls.map(u =>
       fetchImpl(u, { signal: ctl.signal, headers: { accept: 'application/json' } })
         .then(r => (r.ok ? r.json() : null))
     ));
     const todos = [];
     const vistos = new Set();
     let fuentesLeidas = 0;
-    for (const r of results) {
+    for (let i = 0; i < results.length; i++) {
+      const r = results[i];
       if (r.status !== 'fulfilled' || !r.value) continue;
       fuentesLeidas++;
-      for (const ev of parseUsgs(r.value)) {
-        const key = ev.id || `${ev.time}:${ev.lat}:${ev.lon}`;
+      const lista = i === 2 ? parseEmsc(r.value) : parseUsgs(r.value);
+      for (const ev of lista) {
+        /* USGS y EMSC pueden reportar el mismo sismo con ids distintos:
+           se deduplica por ventana de 2 min y posición redondeada. */
+        const key = `${Math.round((ev.time || 0) / 120000)}:${Number(ev.lat).toFixed(1)}:${Number(ev.lon).toFixed(1)}`;
         if (vistos.has(key)) continue;
         vistos.add(key);
         if (dentroDeArgentina(ev)) todos.push(ev);
       }
     }
-    if (!fuentesLeidas) return { ok: false, eventos: [], error: 'feeds USGS no disponibles' };
+    if (!fuentesLeidas) return { ok: false, eventos: [], error: 'feeds USGS/EMSC no disponibles' };
     return { ok: true, eventos: todos, leido: Date.now() };
   } catch (e) {
     return { ok: false, eventos: [], error: String((e && e.message) || e) };

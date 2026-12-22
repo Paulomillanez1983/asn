@@ -95,3 +95,19 @@ test('San Antonio: el aviso llega a Tala Huasi', () => {
   assert.ok(a.nivel >= 3);
   assert.ok(a.eta_h > 0);
 });
+
+test('umbrales calibrados por cuenca (Gumbel 2/5/10/25 años)', async () => {
+  const { UMBRALES_LLUVIA } = await import('../worker/umbrales-datos.js');
+  const cba = CUENCAS.filter(c => String(c.prov).includes('Córdoba'));
+  for (const c of cba) {
+    const u = UMBRALES_LLUVIA[c.id];
+    assert.ok(u, c.id + ' sin umbrales calibrados');
+    assert.equal(u.umbrales.length, 4);
+    for (let i = 1; i < 4; i++) assert.ok(u.umbrales[i] > u.umbrales[i - 1], c.id + ' umbrales no crecientes');
+  }
+  const an = UMBRALES_LLUVIA.anisacate.umbrales;
+  assert.equal(nivelPorLluvia(an[0] + 1, 'II', an), 1);
+  assert.equal(nivelPorLluvia(an[1] + 1, 'II', an), 2);
+  assert.equal(nivelPorLluvia(an[2] + 1, 'II', an), 3);
+  assert.equal(nivelPorLluvia(an[3] + 1, 'II', an), 4);
+});

@@ -14,6 +14,7 @@
  */
 
 import { calcularCuenca } from './hidro-calculo.js';
+import { UMBRALES_LLUVIA } from './umbrales-datos.js';
 
 const POROSIDAD = 0.45; // porosidad efectiva de referencia del suelo
 
@@ -138,14 +139,17 @@ export async function pronosticoCuenca(c, fetchFn = fetch, ahoraMs = Date.now())
  *   AMC I   (suelo seco)   → factor 0,80
  * Umbrales de lluvia del evento: 25 / 50 / 80 / 120 mm.
  */
-export function nivelPorLluvia(lluviaEvento, amc) {
+export function nivelPorLluvia(lluviaEvento, amc, umbrales) {
   if (!Number.isFinite(lluviaEvento) || lluviaEvento <= 0) return 0;
   const f = amc === 'III' ? 1.25 : amc === 'I' ? 0.80 : 1;
   const p = lluviaEvento * f;
-  if (p >= 120) return 4;
-  if (p >= 80) return 3;
-  if (p >= 50) return 2;
-  if (p >= 25) return 1;
+  const u = (Array.isArray(umbrales) && umbrales.length === 4)
+    ? umbrales.map(Number)
+    : [25, 50, 80, 120];
+  if (p >= u[3]) return 4;
+  if (p >= u[2]) return 3;
+  if (p >= u[1]) return 2;
+  if (p >= u[0]) return 1;
   return 0;
 }
 
@@ -161,7 +165,8 @@ export function evaluarAlertaCuenca(c, pron, lat, lon, relieve) {
     humedadSuelo: pron.humedad,
     hidrograma: false
   });
-  const nivel = nivelPorLluvia(lluviaEvento, calc.suelo.amc);
+  const umbrales = UMBRALES_LLUVIA[c.id] ? UMBRALES_LLUVIA[c.id].umbrales : null;
+  const nivel = nivelPorLluvia(lluviaEvento, calc.suelo.amc, umbrales);
   if (nivel < 1) return null;
 
   /* punto de control más cercano al lugar consultado (o el primero aguas abajo) */

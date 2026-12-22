@@ -57,3 +57,31 @@ y la lluvia observada en tiempo real de la red ArcGIS provincial.
 2. Ajustar `nivelPorLluvia` por cuenca con esos percentiles.
 3. Validar con más eventos de la serie Hm4h de Anizacate, Despeñaderos y
    Piedras Moras.
+
+## Umbrales de lluvia calibrados (6 h)
+
+Método: Open-Meteo Archive (ERA5), 2015-2025, precipitación horaria en la
+naciente de cada cuenca de Córdoba; máximo anual de lluvia en 6 h y ajuste
+Gumbel. Umbrales = períodos de retorno 2 / 5 / 10 / 25 años:
+
+| Cuenca | Nivel 1 | Nivel 2 | Nivel 3 | Nivel 4 |
+|---|---:|---:|---:|---:|
+| san_antonio | 30 | 38 | 43 | 49 |
+| anisacate | 37 | 52 | 61 | 74 |
+| yuspe | 35 | 43 | 48 | 55 |
+| san_francisco | 32 | 38 | 41 | 46 |
+| cosquin | 35 | 48 | 56 | 67 |
+| suquia | 36 | 57 | 71 | 89 |
+| xanaes | 37 | 52 | 61 | 74 |
+| ctalamochita | 34 | 54 | 67 | 85 |
+| chocancharava | 30 | 37 | 41 | 47 |
+| popopis | 32 | 39 | 44 | 49 |
+| cruzdel_eje | 38 | 51 | 60 | 72 |
+| pichanas | 36 | 50 | 59 | 71 |
+| panaholma | 34 | 44 | 51 | 59 |
+| mina_clavero | 37 | 44 | 49 | 54 |
+| sauces | 33 | 46 | 54 | 64 |
+| dulce | 44 | 55 | 63 | 72 |
+
+Las cuencas nacionales sin serie local siguen usando 25/50/80/120 mm.
+`nivelPorLluvia` aplica el factor AMC (III 1,25; I 0,80) antes de comparar.
