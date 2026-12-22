@@ -212,3 +212,54 @@ test('la app informa y no da consejos de conducta', async ({ page }) => {
   // el resto de la tarjeta (indicadores) sigue existiendo: solo se fue el consejo
   await expect(hero).toContainText('mm/h');
 });
+
+test('histéresis: una lectura baja no borra la alerta; dos sí, y recuerda el pico', async ({ page }) => {
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+  const out = await page.evaluate(async () => {
+    const wait = () => new Promise(r => setTimeout(r, 300));
+    const p = S.places[0], d = S.data.t1;
+    d.wx = { current: { precipitation: 0, weather_code: 1, wind_gusts_10m: 10 }, hourly: { precipitation: [0] } };
+    d.level = 1; d.sinDato = false; d.hydro = null;
+    checkAlert(p, d);                 // alerta 1
+    d.level = 3; checkAlert(p, d);    // sube a 3
+    d.level = 1; checkAlert(p, d);    // baja a 1
+    const peak = S.last.t1.peak;
+    await wait();
+    window.__notifs.length = 0;
+    d.level = 0;
+    checkAlert(p, d);                 // primera baja: no avisa
+    await wait();
+    const n1 = window.__notifs.filter(n => n.title.includes('Sin alerta')).length;
+    checkAlert(p, d);                 // segunda baja: avisa
+    await wait();
+    const clear = window.__notifs.filter(n => n.title.includes('Sin alerta'));
+    const n2 = clear.length;
+    return { peak, n1, n2, body: clear[0] && clear[0].body, estado: S.last.t1.level };
+  });
+  expect(out.peak).toBe(3);
+  expect(out.n1).toBe(0);
+  expect(out.n2).toBe(1);
+  expect(out.body).toContain('El pico de este episodio fue nivel 3');
+  expect(out.estado).toBe(0);
+});
+
+test('el radar con lluvia sostiene el nivel 1 aunque el modelo diga seco', async ({ page }) => {
+  await page.route('**/*', abortExternal);
+  await page.goto('/');
+  await seed(page, 0);
+  const out = await page.evaluate(async () => {
+    const wait = () => new Promise(r => setTimeout(r, 300));
+    const p = S.places[0], d = S.data.t1;
+    d.level = 0; d.wx = { current: { precipitation: 0, weather_code: 1 }, hourly: { precipitation: [0] } };
+    d.radar = 'rain';
+    const lvl = effectiveLevel(d);
+    checkAlert(p, d);
+    await wait();
+    return { lvl, estado: S.last.t1.level, title: window.__notifs.map(n => n.title).join(' | ') };
+  });
+  expect(out.lvl).toBe(1);
+  expect(out.estado).toBe(1);
+  expect(out.title).toContain('Alerta amarilla');
+});

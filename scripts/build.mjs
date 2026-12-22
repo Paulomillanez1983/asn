@@ -18,7 +18,7 @@ const RESERVED = [
   /* alertas múltiples: las pruebas siembran/consultan la pila */
   'placeAlerts', 'alertsStackHtml', 'checkExtraAlerts', 'weatherInfo', 'floodInfo',
   'quakeInfo', 'stormAlert', 'otherAlertsBanner', 'fetchSismos',
-  'maxPlaces', 'planActivo', 'activatePlan', 'radarCheck'
+  'maxPlaces', 'planActivo', 'activatePlan', 'radarCheck', 'effectiveLevel'
 ];
 
 const FILES = [

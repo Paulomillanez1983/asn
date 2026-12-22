@@ -1210,6 +1210,7 @@ async function refresh() {
       }
       applyLearning(p, agg);
       S.data[p.id] = agg;
+      agg.levelEfectivo = effectiveLevel(agg);
       ok++;
       trackAlert(p, agg);
       checkAlert(p, agg);
@@ -1226,6 +1227,7 @@ async function refresh() {
           cur.radar = v(6);
           cur.radarPending = false;
           cur.hydroPending = false;
+          cur.levelEfectivo = effectiveLevel(cur);
           if (sun && sun.sunrise) cur.sunrise = sun.sunrise;
           if (sun && sun.sunset) cur.sunset = sun.sunset;
           /* si el río no se pudo leer, se dice: nunca se muestra "tranquilo" sin dato */
@@ -1282,40 +1284,80 @@ function aggFromMet(met) {
   };
 }
 
+function effectiveLevel(d) {
+  const base = Math.max(0, Math.min(4, Number(d && d.level) || 0));
+  if (base >= 1) return base;
+  const pr = Math.max(
+    Number(d && d.wx && d.wx.current && d.wx.current.precipitation) || 0,
+    Number(d && d.wx && d.wx.hourly && d.wx.hourly.precipitation && d.wx.hourly.precipitation[0]) || 0
+  );
+  const wc = Number(d && d.wx && d.wx.current && d.wx.current.weather_code) || 0;
+  const raining = (d && d.radar === 'rain') || pr >= 0.2 ||
+    (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) || wc >= 95;
+  return raining ? 1 : 0;
+}
+
+/* Máquina de estados de la alerta de clima:
+   normal → alerta (sube/baja entre niveles) → descenso (2 lecturas bajas
+   seguidas para confirmar) → normal. Guarda el pico del episodio y avisa
+   cuando baja, indicando cuál fue el pico. Así no parpadea si el pronóstico
+   oscila y no se pierde el máximo alcanzado. */
 function checkAlert(p, agg) {
   agg._place = p;
-  const prev = S.last[p.id];
-  const prevLevel = typeof prev === 'number' ? prev : (prev && prev.level) || -1;
-  const prevPh = (prev && prev.ph) || '';
-  const prevAt = (prev && typeof prev === 'object' && prev.at) || 0;
   const now = Date.now();
+  const rawLast = S.last[p.id];
+  const prev = (rawLast && typeof rawLast === 'object') ? rawLast : {};
+  const prevLevel = typeof rawLast === 'number' ? rawLast : (prev.level || 0);
+  const prevPeak = Math.max(prev.peak || 0, prevLevel || 0);
+  const prevPeakAt = prev.peakAt || 0;
+  const prevSince = prev.since || 0;
+  const prevLow = prev.lowCount || 0;
 
+  const level = Math.max(0, Math.min(4, effectiveLevel(agg)));
   const ph = phenomenon(agg);
-  const changed = agg.level !== prevLevel || ph.word !== prevPh;
-  const repeatDue = agg.level >= 1 && now - prevAt >= 30 * 60 * 1000;
-
-  /* Si había alerta y los datos dicen que ya no, el aviso TIENE que bajar.
-     Una alerta que no puede bajar es peor que no tener alerta. Con el río
-     todavía en alerta no se anuncia calma: la crecida manda. */
   const riverOn = !!(agg.hydro && agg.hydro.level >= 1);
-  if (prevLevel >= 1 && agg.level === 0 && !riverOn) {
+  const peak = Math.max(prevPeak, level);
+  const peakAt = level > prevPeak ? now : prevPeakAt;
+
+  /* ¿bajó a cero? */
+  if (prevLevel >= 1 && level === 0) {
     if (agg.sinDato) {
       notify('⚪ Sin dato · retiramos el aviso en ' + p.label,
         'No llegan datos para tu zona. Retiramos el aviso anterior, pero no podemos confirmar calma.',
         'asn-' + p.id + '-clima');
       speak('Retiramos el aviso en ' + p.label + '. No llegan datos, así que no podemos confirmar calma.');
-    } else {
-      const info = levelInfo(agg);
-      notify('🟢 Sin alerta · ' + info.title + ' en ' + p.label, info.line, 'asn-' + p.id + '-clima');
-      speak('Bajó la alerta en ' + p.label + '. ' + info.line);
+      S.last[p.id] = { level: 0, at: 0, ph: '', peak: prevPeak, peakAt: prevPeakAt, since: 0, lowCount: 0 };
+      return;
     }
-    S.last[p.id] = { level: 0, at: 0, ph: '' };
-    return;
+    if (!riverOn && prevLow + 1 < 2) {
+      /* primera lectura baja: se mantiene el estado visible y se pide confirmación */
+      agg.levelEfectivo = prevLevel;
+      S.last[p.id] = {
+        level: prevLevel, at: prev.at || now, ph: prev.ph || '',
+        peak: prevPeak, peakAt: prevPeakAt, since: prevSince || now, lowCount: prevLow + 1
+      };
+      return;
+    }
+    if (!riverOn) {
+      const info = levelInfo(agg);
+      const horaPico = prevPeakAt
+        ? new Date(prevPeakAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+        : '';
+      const picoTxt = prevPeak >= 1
+        ? ' El pico de este episodio fue nivel ' + prevPeak + (horaPico ? ' a las ' + horaPico : '') + '.'
+        : '';
+      notify('🟢 Sin alerta · ' + info.title + ' en ' + p.label, info.line + picoTxt, 'asn-' + p.id + '-clima');
+      speak('Bajó la alerta en ' + p.label + '. ' + info.line + picoTxt);
+      S.last[p.id] = { level: 0, at: 0, ph: '', peak: prevPeak, peakAt: prevPeakAt, since: 0, lowCount: 0 };
+      return;
+    }
   }
 
-  /* avisa en cada cambio de nivel o fenómeno, y repite cada 30 min si sigue */
-  if (agg.level >= 1 && (changed || repeatDue)) {
-    const L = LEVELS[agg.level];
+  const changed = level !== prevLevel || (level >= 1 && ph.word !== (prev.ph || ''));
+  const repeatDue = level >= 1 && now - (prev.at || 0) >= 30 * 60 * 1000;
+
+  if (level >= 1 && (changed || repeatDue)) {
+    const L = LEVELS[level];
     const info = levelInfo(agg);
     notify(
       `${L.emoji} ${L.name} · ${ph.emoji} ${ph.word} en ${p.label}`,
@@ -1323,16 +1365,22 @@ function checkAlert(p, agg) {
       'asn-' + p.id + '-clima'
     );
     const msg = `${L.name}. ${ph.word} en ${p.label}. ${info.line}`;
-    /* suena solo cuando la alerta cambió, no al abrir la app ni en el recordatorio de los 30 min */
-    const chime = prev !== undefined && changed ? playAlertSound(agg.level) : false;
-    if (chime) setTimeout(() => speak(msg), 1250); /* primero la alarma, después la explicación */
+    const chime = rawLast !== undefined && changed && level !== prevLevel ? playAlertSound(level) : false;
+    if (chime) setTimeout(() => speak(msg), 1250);
     else speak(msg);
-    S.last[p.id] = { level: agg.level, at: now, ph: ph.word };
+    S.last[p.id] = {
+      level, at: now, ph: ph.word, peak, peakAt,
+      since: prevLevel >= 1 ? (prevSince || now) : now, lowCount: 0
+    };
+  } else if (level >= 1) {
+    S.last[p.id] = {
+      level, at: prev.at || now, ph: ph.word, peak, peakAt,
+      since: prevSince || now, lowCount: 0
+    };
   } else {
     S.last[p.id] = {
-      level: agg.level,
-      at: agg.level >= 1 ? prevAt : 0,
-      ph: ph.word
+      level: 0, at: 0, ph: '', peak: prevPeak, peakAt: prevPeakAt,
+      since: 0, lowCount: 0
     };
   }
 }
@@ -1466,7 +1514,7 @@ async function installApp() {
 /* ===================== Vistas ===================== */
 function levelOf(p) {
   const d = S.data[p.id];
-  return d && !d.error ? d.level : -1;
+  return d && !d.error ? (d.levelEfectivo != null ? d.levelEfectivo : d.level) : -1;
 }
 
 function paint() {
@@ -3826,6 +3874,11 @@ function init() {
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && S.geoAsked) checkTravel();
+    /* al volver a la app se rechequea si pasó más de 1 min: sirve para
+       confirmar si dejó de llover y bajar la alerta sin esperar el ciclo */
+    if (!document.hidden && S.places.length && Date.now() - (S.updated || 0) > 60000) {
+      try { refresh(); } catch (e) { }
+    }
   });
 
   window.__asnBooted = true;

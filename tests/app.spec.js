@@ -1,4 +1,4 @@
-﻿import { test, expect } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -491,7 +491,8 @@ test('cuando los datos dicen despejado, la alerta baja y se avisa', async ({ pag
     S.last.t1 = { level: 1, at: Date.now(), ph: 'lluvia' };
     const d = S.data.t1;
     d.level = 0; d.storm = false; d.sinDato = false; d.hydro = null;
-    checkAlert(S.places[0], d);
+    checkAlert(S.places[0], d);   // primera lectura baja: queda en confirmación
+    checkAlert(S.places[0], d);   // segunda lectura baja: recién avisa
     await wait();
     const bajada = window.__notifs.slice();
     window.__notifs.length = 0;

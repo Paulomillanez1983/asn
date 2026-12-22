@@ -1863,31 +1863,47 @@ async function runAlerts(env) {
           const prevPh = (rec.ph && rec.ph[tag]) || '';
           const at = rec.at[tag] ?? 0;
           const ph = phenomenon(pb);
-          const quietBlock = quietNow() && level < 3;
+          const prevPeak = (rec.peak && rec.peak[tag]) || 0;
+          const peak = Math.max(prevPeak, level);
+          const peakAt = level > prevPeak ? Date.now() : ((rec.peakAt && rec.peakAt[tag]) || 0);
 
-          const changed = level !== prev || ph.word !== prevPh;
+          /* Histéresis: una sola lectura seca no borra la alerta; hacen
+             falta dos corridas seguidas (20 min) para confirmar la bajada. */
+          let effective = level;
+          let recovered = false;
+          rec.lowCount = rec.lowCount || {};
+          if (level === 0 && prev >= 1) {
+            const low = (rec.lowCount[tag] || 0) + 1;
+            rec.lowCount[tag] = low;
+            if (low < 2) effective = prev;
+            else { recovered = true; rec.lowCount[tag] = 0; }
+          } else if (level >= 1) {
+            rec.lowCount[tag] = 0;
+          }
+          const quietBlock = quietNow() && effective < 3;
+
+          const changed = effective !== prev || (effective >= 1 && ph.word !== prevPh);
           const repeatMin = Number(env.REPEAT_MIN || 30);
-          const repeatDue = level >= 1 && Date.now() - at >= repeatMin * 60 * 1000;
-          const recovered = prev >= 1 && level === 0;
-          const should = (level >= 1 && (changed || repeatDue)) || recovered;
+          const repeatDue = effective >= 1 && Date.now() - at >= repeatMin * 60 * 1000;
+          const should = (effective >= 1 && (changed || repeatDue)) || recovered;
 
           rec.since = rec.since || {};
-          if (level >= 1 && prev < 1) rec.since[tag] = Date.now();
+          if (effective >= 1 && prev < 1) rec.since[tag] = Date.now();
           const since = rec.since[tag] || 0;
           /* el aviso habla de lo que va a pasar, no de cómo lo calculamos */
-          const sigue = level >= 1 && since && Date.now() - since > 10 * 60000
+          const sigue = effective >= 1 && since && Date.now() - since > 10 * 60000
             ? ' Sigue desde hace ' + durText(Date.now() - since) + '.'
             : '';
 
           if (should && !quietBlock) {
             const r = recovered
               ? await sendPush(env, rec.sub, `🟢 Sin alerta en ${tag}`,
-                'El pronóstico ya no muestra lluvia ni viento fuerte.', 'clima-' + tag)
+                'El pronóstico ya no muestra lluvia ni viento fuerte. El pico de este episodio fue nivel ' + peak + '.', 'clima-' + tag)
               : await sendPush(
                 env, rec.sub,
-                `${LEVELS[level].emoji} ${LEVELS[level].name} · ${ph.emoji} ${ph.word} en ${tag}`,
+                `${LEVELS[effective].emoji} ${LEVELS[effective].name} · ${ph.emoji} ${ph.word} en ${tag}`,
                 `${ph.word} en las próximas 3 horas.${sigue} Abrí ASN para ver el detalle.`,
-                'clima-' + tag, ph.key, level
+                'clima-' + tag, ph.key, effective
               );
             if (r === 'gone') { gone = true; break; }
             if (r === 'ok') rec.at[tag] = Date.now();
@@ -1895,8 +1911,12 @@ async function runAlerts(env) {
           if (recovered) delete rec.since[tag];
           rec.last = rec.last || {};
           rec.ph = rec.ph || {};
-          rec.last[tag] = level;
+          rec.peak = rec.peak || {};
+          rec.peakAt = rec.peakAt || {};
+          rec.last[tag] = effective;
           rec.ph[tag] = ph.word;
+          if (recovered) { rec.peak[tag] = 0; rec.peakAt[tag] = 0; }
+          else { rec.peak[tag] = peak; rec.peakAt[tag] = peakAt; }
         }
         /* Se consulta el rio para cualquier lugar, no solo los marcados: si no,
            una crecida real puede no avisar nunca. Cacheado 30 min. */
