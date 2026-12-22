@@ -105,3 +105,37 @@ test('leerSismos combina USGS + EMSC y deduplica el mismo sismo', async () => {
   assert.equal(r.eventos[0].id, 'u1');
   assert.match(emscUrl(t), /seismicportal\.eu/);
 });
+
+import { parseGeofon, geofonUrl } from '../worker/sismos.js';
+
+test('parseGeofon normaliza el texto FDSN con hora UTC', () => {
+  const txt = '#EventID|Time|Latitude|Longitude|Depth/km|Author|Catalog|Contributor|ContributorID|MagType|Magnitude|MagAuthor|EventLocationName|EventType\n' +
+    'gfz2026zgeo|2026-12-22T06:24:06.37|-23.84|-66.86|206.0|||GFZ|gfz2026zgeo|mb|4.14||Jujuy Province, Argentina|earthquake\n' +
+    'linea rota sin campos\n';
+  const ev = parseGeofon(txt);
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].id, 'gfz2026zgeo');
+  assert.equal(ev[0].mag, 4.14);
+  assert.equal(ev[0].lat, -23.84);
+  assert.equal(ev[0].depthKm, 206);
+  assert.equal(ev[0].place, 'Jujuy Province, Argentina');
+  assert.equal(ev[0].fuente, 'GEOFON');
+  assert.equal(ev[0].time, Date.parse('2026-12-22T06:24:06.37Z'), 'la hora se interpreta como UTC');
+  assert.match(geofonUrl(Date.UTC(2026, 11, 22)), /geofon\.gfz-potsdam\.de.*format=text/);
+});
+
+test('GEOFON agrega eventos que USGS y EMSC no traen', async () => {
+  const t = Date.UTC(2026, 11, 22, 6, 0, 0);
+  const usgs = { features: [] };
+  const emsc = { features: [] };
+  const geofon = 'gfz1|2026-12-22T05:00:00.00|-31.40|-64.20|12.0|||GFZ|gfz1|mb|3.2||Córdoba, Argentina|earthquake';
+  const fetchImpl = async u => ({
+    ok: true,
+    json: async () => (u.includes('seismicportal') ? emsc : usgs),
+    text: async () => geofon
+  });
+  const r = await leerSismos({ fetchImpl });
+  assert.equal(r.ok, true);
+  assert.equal(r.eventos.length, 1);
+  assert.equal(r.eventos[0].fuente, 'GEOFON');
+});

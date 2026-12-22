@@ -67,3 +67,11 @@ Fuerte / Muy fuerte" y viaja en la respuesta de la API como `percepcion`.
   (ver `docs/ALERTAS.md`).
 - Texto: magnitud, distancia, profundidad, intensidad MMI y acción de
   autoprotección. No ordena evacuar.
+
+## Tercera fuente: GEOFON (GFZ Potsdam)
+- Se agregó el 22/12/2026: FDSN en formato texto, últimos 7 días, magnitud ≥ 2,5, caja de Argentina.
+- Aporta eventos regionales chicos (mb 3–4) que USGS y EMSC no publican; en una corrida real sumó 12 eventos nuevos sobre 105.
+- Deduplicación: misma ventana de 2 minutos y posición redondeada a 0,1°, igual que EMSC.
+- El campo `fuente` de cada evento ahora dice USGS, EMSC o GEOFON y se usa en las notificaciones.
+- IRIS/EarthScope devolvió 'This service has been retired' (404) y no se usa.
+

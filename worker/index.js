@@ -14,6 +14,7 @@ import { crearCodigo, verificarCodigo } from './licencias.js';
 import { pronosticoCuenca, evaluarAlertaCuenca, nivelPorLluvia } from './pronostico-cuenca.js';
 import { relieveCuenca, relieveBatch } from './relieve.js';
 import { UMBRALES_LLUVIA } from './umbrales-datos.js';
+import { ughDePunto, ughCatalogo, UGH_FUENTE } from './ugh.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -55,7 +56,7 @@ async function route(request, env, ctx) {
 
     /* versión para forzar la actualización de PWAs viejas */
     if (url.pathname === '/api/version') {
-      return json({ version: '124', at: Date.now() });
+      return json({ version: '125', at: Date.now() });
     }
 
     if (url.pathname.startsWith('/api/')) {
@@ -712,6 +713,18 @@ async function api(req, env, url) {
     const lon = Number(url.searchParams.get('lon'));
     if (!isFinite(lat) || !isFinite(lon)) return json({ error: 'faltan coordenadas' }, 400);
     return json(await sismosFor(env, lat, lon));
+  }
+
+  /* Unidad de Gestión Hídrica oficial (APRHI / IDECOR). Con lat/lon devuelve
+     la unidad que contiene el punto; sin coordenadas, el catálogo completo. */
+  if (url.pathname === '/api/ugh' && req.method === 'GET') {
+    const latRaw = url.searchParams.get('lat'), lonRaw = url.searchParams.get('lon');
+    if (latRaw != null && lonRaw != null) {
+      const lat = Number(latRaw), lon = Number(lonRaw);
+      if (!isFinite(lat) || !isFinite(lon)) return json({ error: 'coordenadas inválidas' }, 400);
+      return json({ ok: true, fuente: UGH_FUENTE, ugh: ughDePunto(lon, lat) });
+    }
+    return json({ ok: true, fuente: UGH_FUENTE, unidades: ughCatalogo() });
   }
 
   /* Cálculo de llegada de crecida para la cuenca que contiene el punto.
@@ -2244,7 +2257,7 @@ async function cuencaFor(env, lat, lon) {
   const c = cuencaDePunto(lon, lat);
   if (!c) {
     return {
-      ok: false, estado: 'sin_cuenca',
+      ok: false, estado: 'sin_cuenca', ugh_oficial: ughDePunto(lon, lat),
       texto: {
         titulo: 'Fuera de una cuenca trazada',
         cuerpo: 'Todavía no tenemos las cuencas dibujadas para este punto. No damos información de río acá.'
@@ -2479,6 +2492,7 @@ async function cuencaFor(env, lat, lon) {
     } : null,
     alerta_prevista: alertaPrev,
     relieve: rel,
+    ugh_oficial: ughDePunto(lon, lat),
     umbrales_lluvia: UMBRALES_LLUVIA[c.id] ? UMBRALES_LLUVIA[c.id].umbrales : null,
     edadMin,
     motivo: fuenteOk ? null : (errorFuente || 'fuente no disponible'),

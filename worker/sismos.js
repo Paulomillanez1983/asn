@@ -104,7 +104,8 @@ export function parseUsgs(json) {
       depthKm: Number.isFinite(Number(depth)) ? Number(depth) : null,
       url: p.url || null,
       title: p.title || null,
-      tsunami: p.tsunami === 1
+      tsunami: p.tsunami === 1,
+      fuente: 'USGS'
     });
   }
   return out;
@@ -213,14 +214,64 @@ export function emscUrl(nowMs = Date.now()) {
     '&minlatitude=-56.5&maxlatitude=-21&minlongitude=-75.5&maxlongitude=-51.5';
 }
 
+/** Feed FDSN de GEOFON (GFZ Potsdam), formato texto separado por barras. */
+export function geofonUrl(nowMs = Date.now()) {
+  const end = new Date(nowMs).toISOString().slice(0, 10);
+  const start = new Date(nowMs - 7 * 86400000).toISOString().slice(0, 10);
+  return 'https://geofon.gfz-potsdam.de/fdsnws/event/1/query?format=text' +
+    '&starttime=' + start + '&endtime=' + end + '&minmagnitude=2.5' +
+    '&minlatitude=-56.5&maxlatitude=-21&minlongitude=-75.5&maxlongitude=-51.5';
+}
+
+/**
+ * Normaliza el texto FDSN de GEOFON.
+ * Columnas: EventID|Time|Latitude|Longitude|Depth/km|Author|Catalog|Contributor|
+ *           ContributorID|MagType|Magnitude|MagAuthor|EventLocationName|EventType
+ * La hora viene en UTC sin sufijo: se le agrega 'Z' para no depender del reloj local.
+ */
+export function parseGeofon(texto) {
+  const out = [];
+  if (typeof texto !== 'string') return out;
+  for (const linea of texto.split(/\r?\n/)) {
+    if (!linea || linea.startsWith('#')) continue;
+    const c = linea.split('|');
+    if (c.length < 13) continue;
+    const id = (c[0] || '').trim();
+    const lat = Number(c[2]), lon = Number(c[3]);
+    const mag = Number(c[10]);
+    if (!id || ![lat, lon, mag].every(Number.isFinite)) continue;
+    const t = String(c[1] || '').trim();
+    const time = t ? Date.parse(/[Zz]|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z') : NaN;
+    out.push({
+      id,
+      mag,
+      place: (c[12] || '').trim() || 'Sismo',
+      time: Number.isFinite(time) ? time : null,
+      lat, lon,
+      depthKm: Number.isFinite(Number(c[4])) && String(c[4]).trim() !== '' ? Number(c[4]) : null,
+      url: null,
+      title: null,
+      tsunami: false,
+      fuente: 'GEOFON'
+    });
+  }
+  return out;
+}
+
 export async function leerSismos({ fetchImpl = fetch, timeoutMs = 8000 } = {}) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const urls = [...USGS_FEEDS, emscUrl()];
-    const results = await Promise.allSettled(urls.map(u =>
-      fetchImpl(u, { signal: ctl.signal, headers: { accept: 'application/json' } })
-        .then(r => (r.ok ? r.json() : null))
+    /* Tres fuentes independientes: USGS (dos feeds), EMSC y GEOFON. Cada una
+       tiene su formato; si una falla o no está, las otras siguen valiendo. */
+    const fuentes = [
+      ...USGS_FEEDS.map(u => ({ u, tipo: 'json', parse: parseUsgs })),
+      { u: emscUrl(), tipo: 'json', parse: parseEmsc },
+      { u: geofonUrl(), tipo: 'text', parse: parseGeofon }
+    ];
+    const results = await Promise.allSettled(fuentes.map(f =>
+      fetchImpl(f.u, { signal: ctl.signal, headers: { accept: f.tipo === 'json' ? 'application/json' : 'text/plain' } })
+        .then(r => (r.ok ? (f.tipo === 'json' ? r.json() : r.text()) : null))
     ));
     const todos = [];
     const vistos = new Set();
@@ -229,9 +280,9 @@ export async function leerSismos({ fetchImpl = fetch, timeoutMs = 8000 } = {}) {
       const r = results[i];
       if (r.status !== 'fulfilled' || !r.value) continue;
       fuentesLeidas++;
-      const lista = i === 2 ? parseEmsc(r.value) : parseUsgs(r.value);
+      const lista = fuentes[i].parse(r.value);
       for (const ev of lista) {
-        /* USGS y EMSC pueden reportar el mismo sismo con ids distintos:
+        /* Las tres fuentes pueden reportar el mismo sismo con ids distintos:
            se deduplica por ventana de 2 min y posición redondeada. */
         const key = `${Math.round((ev.time || 0) / 120000)}:${Number(ev.lat).toFixed(1)}:${Number(ev.lon).toFixed(1)}`;
         if (vistos.has(key)) continue;
@@ -239,7 +290,7 @@ export async function leerSismos({ fetchImpl = fetch, timeoutMs = 8000 } = {}) {
         if (dentroDeArgentina(ev)) todos.push(ev);
       }
     }
-    if (!fuentesLeidas) return { ok: false, eventos: [], error: 'feeds USGS/EMSC no disponibles' };
+    if (!fuentesLeidas) return { ok: false, eventos: [], error: 'feeds USGS/EMSC/GEOFON no disponibles' };
     return { ok: true, eventos: todos, leido: Date.now() };
   } catch (e) {
     return { ok: false, eventos: [], error: String((e && e.message) || e) };

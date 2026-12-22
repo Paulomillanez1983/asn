@@ -23,7 +23,7 @@ const CBA = { lat: -31.42, lon: -64.18 };
 const PLAN = { gratis: 2, pro: 5, precio: 20000, dias: 60 };
 /* Se compara con /version.json. Si no coincide, se limpia caché/SW y se
    recarga: así una PWA vieja no queda pegada a una versión anterior. */
-const APP_VERSION = '124';
+const APP_VERSION = '125';
 
 /* Escala de 5 colores (base Météo-France + nivel excepcional morado) */
 const LEVELS = [
@@ -2093,6 +2093,7 @@ function heroHtml(p) {
     <details class="more">
       <summary>Ver detalles</summary>
       ${hydroHtml(d, p)}
+      ${ughHtml(d)}
       <div class="mrow">${d.models.map(x => `<span><i class="dot d${x.l}"></i>${MODEL_NAME[x.m]}</span>`).join('')}</div>
       ${probHtml(d)}
       ${barsHtml(d)}
@@ -2277,6 +2278,16 @@ function riverHtml(h) {
       ? `<div class="rproj">Si sigue así, en 2 días podría llegar a ${f1(h.proj48)} m.</div>` : ''}
     ${h.peakTxt ? `<div class="rpeak">✅ ${esc(h.peakTxt)}</div>` : ''}
   </div>`;
+}
+
+/* Unidad de Gestión Hídrica oficial (APRHI/IDECOR) que contiene el lugar.
+   Es la referencia administrativa; el modelo usa además sus cuencas de trabajo. */
+function ughHtml(d) {
+  const u = d && d.cuenca && d.cuenca.ugh_oficial;
+  if (!u || !u.sistema) return '';
+  return '<div class="prob">🗺️ Unidad de Gestión Hídrica oficial: <b>' + esc(u.sistema) + '</b>' +
+    (u.codigo ? ' · código ' + esc(u.codigo) : '') +
+    (u.area_km2 ? ' · ' + Number(u.area_km2).toLocaleString('es-AR') + ' km²' : '') + '</div>';
 }
 
 function hydroHtml(d, p) {
